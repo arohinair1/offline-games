@@ -1,0 +1,129 @@
+@font-face {
+  font-family: "Newsreader";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/newsreader/files/newsreader-latin-400-italic.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/newsreader/files/newsreader-latin-500-normal.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/figtree/files/figtree-latin-400-normal.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/figtree/files/figtree-latin-600-normal.woff2")
+    format("woff2");
+}
+
+:root {
+  --bg: #14110e;
+  --bg-2: #221c16;
+  --ink: #f6f0e6;
+  --ink-soft: #cbbba8;
+  --ink-faint: #8d7d6c;
+  --line: rgba(246, 240, 230, 0.14);
+  --amber: #e8a54b;
+  --amber-2: #f0c27a;
+  --amber-ink: #2a1c08;
+  --good: #9dcc86;
+  --bad: #e58974;
+  --shadow: 0 24px 50px rgba(0, 0, 0, 0.28);
+  --radius: 22px;
+  --font-display: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
+  --font-body: "Figtree", "Avenir Next", "Segoe UI", sans-serif;
+  --max: 1040px;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(900px 480px at 0% -10%, rgba(232, 165, 75, 0.16), transparent 55%),
+    radial-gradient(700px 420px at 100% 110%, rgba(232, 165, 75, 0.07), transparent 46%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+::selection {
+  background: rgba(232, 165, 75, 0.35);
+}
+
+:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: calc(0.5rem + env(safe-area-inset-top));
+  z-index: 5;
+  padding: 0.5rem 0.8rem;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--amber-ink);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+
+.skip:focus {
+  transform: none;
+}
