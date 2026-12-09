@@ -127,6 +127,12 @@
   margin: 0;
 }
 
+.statsLink {
+  color: inherit;
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+
 @media (min-width: 860px) {
   .home {
     display: grid;

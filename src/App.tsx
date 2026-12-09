@@ -1,8 +1,11 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { GameScreen } from "./shell/GameScreen";
 import { HomeScreen } from "./shell/HomeScreen";
 import { NotFound } from "./shell/NotFound";
 import { UpdatePrompt } from "./shell/UpdatePrompt";
+
+const StatsScreen = lazy(() => import("./dashboard/StatsScreen"));
 
 export function AppRoutes() {
   return (
@@ -14,10 +17,14 @@ export function AppRoutes() {
       <Routes>
         <Route path="/" element={<HomeScreen />} />
         <Route path="/play/:gameId" element={<GameScreen />} />
-        {/*
-          Stats dashboard: add one route here, and only this line.
-          <Route path="/stats" element={<StatsScreen />} />
-        */}
+        <Route
+          path="/stats"
+          element={
+            <Suspense fallback={<main id="main">Loading stats…</main>}>
+              <StatsScreen />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
