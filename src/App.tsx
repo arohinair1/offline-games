@@ -20,7 +20,7 @@ export function AppRoutes() {
         <Route
           path="/stats"
           element={
-            <Suspense fallback={<main id="main">Loading stats…</main>}>
+            <Suspense fallback={<main id="main" className="boot">Loading stats…</main>}>
               <StatsScreen />
             </Suspense>
           }

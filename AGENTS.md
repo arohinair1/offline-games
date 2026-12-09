@@ -42,7 +42,7 @@ Zetamac moves look like `{ op: "add" | "sub" | "mul" | "div"; a: number; b: numb
 
 3. `index.ts` exports a `GameModule`. Lazy-load the screen: `component: lazy(() => import("./SetGame"))`.
 4. Append to `gameRegistry`. One line, at the end.
-5. CSS module only. Use the variables in `src/index.css` (`--bg`, `--ink`, `--amber`, `--good`, `--bad`, `--font-display`, `--font-body`). No global element selectors. No extra font downloads.
+5. CSS module only. Use the tokens in `src/index.css` (see below and `docs/design.md`). No global element selectors. No extra font downloads, and no CDN fonts — the two families are already self-hosted.
 6. Touch targets at least 44px, a visible focus ring, and the keys you support printed on the controls. Escape already returns home from the shell. Do not call the network.
 
 ## Recording play
@@ -82,6 +82,30 @@ stats: {
 An analyzer is `{ id, title, description?, analyze({ sessions, moves }) }`. Return `null` when there is nothing to show, or `{ metrics, rows, note }` and the dashboard lays it out. Parity (`src/games/parity/stats.ts`) is the reference.
 
 Built-in analyzers still run for `set` (`set-patterns`) and `zetamac` (`zetamac-facts`) until the game registers an analyzer with that same id. They read the logged payload and render nothing when no move matches. Do not add Set or Zetamac payload types in `src/stats/payloads.ts`.
+
+## Tokens
+
+New UI reads the variables in `src/index.css`. Do not hardcode hex for chrome, text, or feedback. `--amber`, `--amber-2`, and `--amber-ink` are aliases of the accent tokens so older games keep working. Prefer the names on the left.
+
+| Token | Use |
+| --- | --- |
+| `--bg`, `--bg-2`, `--bg-sunken` | Page, card, and inset surfaces. Light periwinkle by default. |
+| `--ink`, `--ink-soft`, `--ink-faint` | Text. All three meet WCAG AA on `--bg` and `--bg-2`. |
+| `--line` | Hairline borders and dividers. |
+| `--accent`, `--accent-2` | Periwinkle actions and a second periwinkle for charts and highlights. Both are dark enough to use as text on `--bg`. |
+| `--accent-ink` | Label on an `--accent` fill. |
+| `--accent-soft` | Tinted wash behind a selected control. |
+| `--good`, `--bad` | Correct and incorrect. Teal and terracotta, different lightness, not alarm red. |
+| `--good-soft`, `--bad-soft` | Washes behind that feedback. Pair the color with a word or an icon. Hue is not the only signal. |
+| `--set-red`, `--set-green`, `--set-purple`, `--set-paper` | Set's three symbol colors and the card paper. Red and purple stay the familiar hues. Green is bluer so it does not collapse into red for common color-vision deficiencies. |
+| `--font-display`, `--font-body` | Newsreader for titles, Figtree for UI. |
+| `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-pill`, `--radius` | Corners. `--radius` is the large card radius. |
+| `--space-1` … `--space-7` | 0.25rem through 3.5rem. |
+| `--shadow-sm`, `--shadow` | Resting edge and lifted card. |
+| `--ease-out`, `--duration`, `--duration-slow` | Short motion. `prefers-reduced-motion: reduce` already turns animation and transitions off. |
+| `--max` | Home column width. |
+
+A dark palette overrides the same names under `prefers-color-scheme: dark`. Do not add a toggle.
 
 ## Checks
 

@@ -111,7 +111,7 @@ Schema changes bump `STATS_DB_VERSION` and add an `if (oldVersion < N)` block in
 
 `vite-plugin-pwa` generates `sw.js`, precaches the built assets (JS, CSS, HTML, icons, fonts), and falls back to `index.html` for navigations. The in-app prompt appears when a new service worker is waiting; **Update** calls `skipWaiting` and reloads. **Later** dismisses it. The first install also shows a short "Ready for offline play" note.
 
-Add to Home Screen on a phone for a standalone icon. The manifest is `Aloft`, `display: standalone`, theme `#14110e`.
+Add to Home Screen on a phone for a standalone icon. The manifest is `Aloft`, `display: standalone`, theme `#f3f5fb`. The page also follows a dark `prefers-color-scheme`. See `docs/design.md`.
 
 ## Deploy
 

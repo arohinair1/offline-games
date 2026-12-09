@@ -23,6 +23,22 @@ export default function ParityGame({ onExit }: GamePlayProps) {
   );
 }
 
+function StatusMark({ correct }: { correct: boolean }) {
+  const d = correct ? "M3.2 8.2 6.4 11.2 12.8 4.6" : "M4.2 4.2 11.8 11.8M11.8 4.2 4.2 11.8";
+  return (
+    <svg className={styles.mark} viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d={d}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function ParityDeal({ onExit, onReplay }: GamePlayProps & { onReplay: () => void }) {
   const { recordMove, endSession } = useGameSession(parityGameId, { rounds: PARITY_ROUNDS });
   const [n, setN] = useState(() => nextNumber());
@@ -151,6 +167,7 @@ function ParityDeal({ onExit, onReplay }: GamePlayProps & { onReplay: () => void
         role="status"
         aria-live="polite"
       >
+        {feedback && !error ? <StatusMark correct={feedback.correct} /> : null}
         {status}
       </p>
       <div className={styles.choices}>
