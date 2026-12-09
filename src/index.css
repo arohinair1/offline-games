@@ -34,24 +34,77 @@
     format("woff2");
 }
 
+/*
+  Tokens: docs/design.md. Light is the default. Dark overrides the same names.
+  --amber* stay as aliases so games written against the first palette follow along.
+*/
 :root {
-  --bg: #14110e;
-  --bg-2: #221c16;
-  --ink: #f6f0e6;
-  --ink-soft: #cbbba8;
-  --ink-faint: #8d7d6c;
-  --line: rgba(246, 240, 230, 0.14);
-  --amber: #e8a54b;
-  --amber-2: #f0c27a;
-  --amber-ink: #2a1c08;
-  --good: #9dcc86;
-  --bad: #e58974;
-  --shadow: 0 24px 50px rgba(0, 0, 0, 0.28);
-  --radius: 22px;
+  --bg: #f3f5fb;
+  --bg-2: #fbfcfe;
+  --bg-sunken: #e6eaf6;
+  --ink: #1a2233;
+  --ink-soft: #3a4660;
+  --ink-faint: #4e5c78;
+  --line: rgba(26, 34, 51, 0.12);
+  --accent: #4540b8;
+  --accent-2: #5c3d9e;
+  --accent-ink: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --good: #0c6b5c;
+  --good-soft: color-mix(in srgb, var(--good) 14%, transparent);
+  --bad: #8f3d2a;
+  --bad-soft: color-mix(in srgb, var(--bad) 14%, transparent);
+  --set-red: #c4272f;
+  --set-green: #0a6e6a;
+  --set-purple: #6436b0;
+  --set-paper: #f4efe4;
+  --amber: var(--accent);
+  --amber-2: var(--accent-2);
+  --amber-ink: var(--accent-ink);
+  --shadow-sm: 0 1px 2px rgba(36, 44, 92, 0.06);
+  --shadow: 0 1px 2px rgba(36, 44, 92, 0.05), 0 14px 34px rgba(48, 56, 120, 0.08);
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 26px;
+  --radius-pill: 999px;
+  --radius: var(--radius-lg);
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.25rem;
+  --space-7: 3.5rem;
   --font-display: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
   --font-body: "Figtree", "Avenir Next", "Segoe UI", sans-serif;
   --max: 1040px;
-  color-scheme: dark;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration: 180ms;
+  --duration-slow: 480ms;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151924;
+    --bg-2: #1e2433;
+    --bg-sunken: #121622;
+    --ink: #eef1fa;
+    --ink-soft: #c9d0e4;
+    --ink-faint: #9aa6c4;
+    --line: rgba(238, 241, 250, 0.14);
+    --accent: #c5cbff;
+    --accent-2: #d4b8ff;
+    --accent-ink: #1a1e33;
+    --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+    --good: #7ddec8;
+    --good-soft: color-mix(in srgb, var(--good) 16%, transparent);
+    --bad: #f0b089;
+    --bad-soft: color-mix(in srgb, var(--bad) 16%, transparent);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
+    color-scheme: dark;
+  }
 }
 
 *,
@@ -70,8 +123,8 @@ body {
   margin: 0;
   min-height: 100dvh;
   background:
-    radial-gradient(900px 480px at 0% -10%, rgba(232, 165, 75, 0.16), transparent 55%),
-    radial-gradient(700px 420px at 100% 110%, rgba(232, 165, 75, 0.07), transparent 46%),
+    radial-gradient(880px 460px at 0% -8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 58%),
+    radial-gradient(720px 420px at 100% 0%, color-mix(in srgb, var(--accent-2) 12%, transparent), transparent 52%),
     var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
@@ -91,13 +144,29 @@ button {
   touch-action: manipulation;
 }
 
+a {
+  color: inherit;
+}
+
 ::selection {
-  background: rgba(232, 165, 75, 0.35);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--ink);
 }
 
 :focus-visible {
-  outline: 3px solid var(--amber);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
+}
+
+@keyframes aloft-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -112,13 +181,13 @@ button {
 
 .skip {
   position: absolute;
-  left: 1rem;
-  top: calc(0.5rem + env(safe-area-inset-top));
+  left: var(--space-4);
+  top: calc(var(--space-2) + env(safe-area-inset-top));
   z-index: 5;
-  padding: 0.5rem 0.8rem;
-  border-radius: 999px;
-  background: var(--amber);
-  color: var(--amber-ink);
+  padding: var(--space-2) 0.8rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
   text-decoration: none;
   transform: translateY(-160%);
@@ -126,4 +195,62 @@ button {
 
 .skip:focus {
   transform: none;
+}
+
+.boot {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  color: var(--ink-soft);
+}
+
+/*
+  Set paints symbols with its own constants. Remap those exact paints onto the
+  shared shades so the folder can stay untouched. Drop this block once Set
+  reads --set-red, --set-green, and --set-purple itself.
+*/
+[fill="#c4272f"] {
+  fill: var(--set-red);
+}
+[stroke="#c4272f"] {
+  stroke: var(--set-red);
+}
+[fill="#157a40"] {
+  fill: var(--set-green);
+}
+[stroke="#157a40"] {
+  stroke: var(--set-green);
+}
+[fill="#6436b0"] {
+  fill: var(--set-purple);
+}
+[stroke="#6436b0"] {
+  stroke: var(--set-purple);
+}
+
+/*
+  A few rules in Set and Zetamac still assume the old light-amber fill.
+  These keep that text and those highlights on the accent without editing
+  the game folders.
+*/
+[class*="modePrimary"] [class*="modeCopy"],
+[class*="modePrimary"] [class*="key"] {
+  color: color-mix(in srgb, var(--accent-ink) 78%, transparent) !important;
+}
+
+button[class*="card"]:hover {
+  border-color: color-mix(in srgb, var(--accent) 78%, transparent) !important;
+}
+
+[class*="opOn"] {
+  background: var(--accent-soft) !important;
+}
+
+[class*="answer"]:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 42%, transparent) !important;
+}
+
+[class*="answerBad"] {
+  background: var(--bad-soft) !important;
 }

@@ -48,8 +48,10 @@ export function HomeScreen() {
               const Icon = game.icon;
               return (
                 <li key={game.id}>
-                  <Link className={styles.card} to={`/play/${game.id}`}>
-                    <Icon className={styles.icon} />
+                  <Link className={styles.card} data-game={game.id} to={`/play/${game.id}`}>
+                    <span className={styles.iconPlate}>
+                      <Icon className={styles.icon} />
+                    </span>
                     <span className={styles.cardText}>
                       <span className={styles.cardName}>{game.name}</span>
                       <span className={styles.cardDesc}>{game.description}</span>
