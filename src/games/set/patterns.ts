@@ -37,10 +37,14 @@ const CAP: readonly (readonly [number, number, number])[] = [
   [0, 1, 0],
 ];
 
-/** All 16 same/different combinations, most differences first. */
+/**
+ * The 15 dealable same/different combinations, most differences first.
+ * All four the same is omitted: that would be three copies of one card, and
+ * the deck has each card once.
+ */
 export function allPatterns(): SetPattern[] {
   const patterns: SetPattern[] = [];
-  for (let mask = 0; mask < 16; mask++) {
+  for (let mask = 1; mask < 16; mask++) {
     const pattern = {} as SetPattern;
     SET_ATTRIBUTES.forEach((attribute, index) => {
       pattern[attribute] = (mask & (1 << (3 - index))) !== 0 ? "different" : "same";
@@ -139,12 +143,6 @@ export function generatedExample(pattern: SetPattern): [SetCard, SetCard, SetCar
     if (pattern[attribute] === "different") direction[index] = 1;
   });
   return [first, addCards(first, direction), addCards(first, addCards(direction, direction))];
-}
-
-/** Three copies of one card, to show why "all four the same" cannot be dealt. */
-export function identicalExample(): [SetCard, SetCard, SetCard] {
-  const card: SetCard = [1, 0, 2, 0];
-  return [card, card, card];
 }
 
 /**

@@ -5,7 +5,6 @@ import {
   describePattern,
   differenceCount,
   generatedExample,
-  identicalExample,
   isPlayablePattern,
   patternCode,
   patternFromRelations,
@@ -150,7 +149,7 @@ function summarize(pattern: SetPattern, finds: readonly Find[]): TypeSummary {
   const practice = mine.filter((find) => find.practice);
   const playable = isPlayablePattern(pattern);
   const history = mostRecentClaim(mine);
-  const generated = playable ? generatedExample(pattern) : identicalExample();
+  const generated = generatedExample(pattern);
   return {
     code,
     pattern,

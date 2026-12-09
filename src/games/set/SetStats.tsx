@@ -8,7 +8,7 @@ import styles from "./SetStats.module.css";
 
 export default function SetStats({ sessions, moves }: GameStatsViewProps) {
   const catalog = buildTypeCatalog({ sessions, moves });
-  const groups = [4, 3, 2, 1, 0];
+  const groups = [4, 3, 2, 1];
   const weakest = catalog.weakest;
 
   return (
@@ -48,11 +48,7 @@ export default function SetStats({ sessions, moves }: GameStatsViewProps) {
 
 function TypeRow({ type }: { type: TypeSummary }) {
   const cards = type.example;
-  const caption = !type.playable
-    ? "Not a real set. The three cards would be identical."
-    : type.exampleSource === "history"
-      ? "From your games"
-      : "Example";
+  const caption = type.exampleSource === "history" ? "From your games" : "Example";
 
   return (
     <article className={styles.type} data-type={type.code}>
@@ -78,17 +74,13 @@ function TypeRow({ type }: { type: TypeSummary }) {
       {type.practiceCount > 0 ? (
         <p className={styles.counts}>{practiceLine(type)}</p>
       ) : null}
-      {type.playable ? (
-        <Link
-          className={styles.drill}
-          to={`/play/set?practice=${type.code}`}
-          aria-label={`Practice ${type.label}`}
-        >
-          Practice this type
-        </Link>
-      ) : (
-        <p className={styles.unranked}>Nothing to practice here.</p>
-      )}
+      <Link
+        className={styles.drill}
+        to={`/play/set?practice=${type.code}`}
+        aria-label={`Practice ${type.label}`}
+      >
+        Practice this type
+      </Link>
     </article>
   );
 }

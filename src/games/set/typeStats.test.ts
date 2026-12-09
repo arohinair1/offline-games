@@ -136,9 +136,8 @@ describe("type catalog", () => {
     const unseen = catalog.types.find((type) => type.code === "DDDD");
     expect(unseen?.exampleSource).toBe("generated");
     expect(unseen?.example).toEqual(generatedExample(allDifferent));
-    const impossible = catalog.types.find((type) => type.code === "SSSS");
-    expect(impossible?.playable).toBe(false);
-    expect(impossible?.example?.[0]).toEqual(impossible?.example?.[1]);
+    expect(catalog.types).toHaveLength(15);
+    expect(catalog.types.some((type) => type.code === "SSSS")).toBe(false);
   });
 
   it("says which traits differ when types with the same count are far apart", () => {

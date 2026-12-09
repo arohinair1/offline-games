@@ -90,9 +90,9 @@
 }
 
 .example {
-  background: #f4efe4;
-  border-radius: 10px;
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.28);
+  background: var(--set-paper);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
@@ -106,10 +106,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.unranked {
-  color: var(--ink-faint);
-}
-
 .drill,
 .drillPrimary {
   display: inline-flex;
@@ -117,15 +113,15 @@
   justify-content: center;
   min-height: 2.75rem;
   padding: 0.45rem 0.95rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-weight: 600;
   text-decoration: none;
 }
 
 .drillPrimary {
   border: 0;
-  background: var(--amber);
-  color: var(--amber-ink);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .drill {
@@ -136,6 +132,6 @@
 
 .drill:focus-visible,
 .drillPrimary:focus-visible {
-  outline: 3px solid var(--amber);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }

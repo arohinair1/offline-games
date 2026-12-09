@@ -62,7 +62,9 @@ describe("Set type stats", () => {
     expect(examples).toHaveLength(3);
 
     expect(screen.getAllByText("Example").length).toBeGreaterThan(0);
-    expect(screen.getByText("Not a real set. The three cards would be identical.")).toBeInTheDocument();
+    expect(document.querySelectorAll("[data-type]")).toHaveLength(15);
+    expect(screen.queryByText("All four the same")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not a real set/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Practice All four the same" })).not.toBeInTheDocument();
   });
 });

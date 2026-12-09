@@ -206,33 +206,8 @@ a {
 }
 
 /*
-  Set paints symbols with its own constants. Remap those exact paints onto the
-  shared shades so the folder can stay untouched. Drop this block once Set
-  reads --set-red, --set-green, and --set-purple itself.
-*/
-[fill="#c4272f"] {
-  fill: var(--set-red);
-}
-[stroke="#c4272f"] {
-  stroke: var(--set-red);
-}
-[fill="#157a40"] {
-  fill: var(--set-green);
-}
-[stroke="#157a40"] {
-  stroke: var(--set-green);
-}
-[fill="#6436b0"] {
-  fill: var(--set-purple);
-}
-[stroke="#6436b0"] {
-  stroke: var(--set-purple);
-}
-
-/*
-  A few rules in Set and Zetamac still assume the old light-amber fill.
-  These keep that text and those highlights on the accent without editing
-  the game folders.
+  Zetamac still uses the old amber rgba for a selected operation and the
+  answer field. These keep those highlights on the accent.
 */
 [class*="modePrimary"] [class*="modeCopy"],
 [class*="modePrimary"] [class*="key"] {
