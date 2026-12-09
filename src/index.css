@@ -123,8 +123,7 @@ body {
   margin: 0;
   min-height: 100dvh;
   background:
-    radial-gradient(880px 460px at 0% -8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 58%),
-    radial-gradient(720px 420px at 100% 0%, color-mix(in srgb, var(--accent-2) 12%, transparent), transparent 52%),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 14rem),
     var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
@@ -134,7 +133,9 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -206,26 +207,10 @@ a {
 }
 
 /*
-  Zetamac still uses the old amber rgba for a selected operation and the
-  answer field. These keep those highlights on the accent.
+  Set's primary mode button still paints a light label for a dark fill.
+  Keep that label readable when the page is light.
 */
 [class*="modePrimary"] [class*="modeCopy"],
 [class*="modePrimary"] [class*="key"] {
   color: color-mix(in srgb, var(--accent-ink) 78%, transparent) !important;
-}
-
-button[class*="card"]:hover {
-  border-color: color-mix(in srgb, var(--accent) 78%, transparent) !important;
-}
-
-[class*="opOn"] {
-  background: var(--accent-soft) !important;
-}
-
-[class*="answer"]:focus {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 42%, transparent) !important;
-}
-
-[class*="answerBad"] {
-  background: var(--bad-soft) !important;
 }

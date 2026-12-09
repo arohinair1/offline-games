@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type {
   Dispatch,
   FocusEvent,
@@ -22,7 +23,6 @@ import {
   type FactHistory,
 } from "./drill";
 import {
-  DURATION_PRESETS,
   type DraftResult,
   type SettingsDraft,
   type SolvedRow,
@@ -31,7 +31,6 @@ import {
   defaultSettings,
   digitsOnly,
   draftFromSettings,
-  formatClock,
   formatDuration,
   formatProblem,
   generateProblem,
@@ -64,13 +63,6 @@ type RunMode =
   | { kind: "drill"; categoryId: string; goal: "problems" | "seconds"; count: number };
 
 const DEFAULT_SKILL = "add-two-digit-carry";
-
-const OP_LABEL: Record<ZetamacOp, string> = {
-  add: "Addition",
-  sub: "Subtraction",
-  mul: "Multiplication",
-  div: "Division",
-};
 
 export default function ZetamacGame({ onExit }: GamePlayProps) {
   const [stored, setStored] = useState(loadSettings);
@@ -244,6 +236,18 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
     el.focus();
   }, [phase, runId, problem]);
 
+  useEffect(() => {
+    if (phase !== "play") return;
+    const input = inputRef.current;
+    if (!input) return;
+    const pin = () => {
+      input.scrollIntoView({ block: "center", inline: "nearest" });
+    };
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", pin);
+    return () => viewport?.removeEventListener("resize", pin);
+  }, [phase, runId, problem]);
+
   const flashWrong = useCallback(() => {
     setWrongFlash(true);
     if (flashTimer.current != null) window.clearTimeout(flashTimer.current);
@@ -386,23 +390,26 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
     scoreRef.current = 0;
     writeChain.current = Promise.resolve();
     problemRef.current = first;
-    setSessionMeta(meta);
-    setProblem(first);
-    setSolved([]);
-    setRemainingMs(limitMs);
-    setSaveError(null);
-    setWrongFlash(false);
-    setDroppedMistakes(0);
-    setLive("");
     phaseRef.current = "play";
+    // Paint the field before focusing so a phone keypad opens on the visible input.
+    flushSync(() => {
+      setSessionMeta(meta);
+      setProblem(first);
+      setSolved([]);
+      setRemainingMs(limitMs);
+      setSaveError(null);
+      setWrongFlash(false);
+      setDroppedMistakes(0);
+      setLive("");
+      setRunId((value) => value + 1);
+      setPhase("play");
+    });
     const el = inputRef.current;
     if (el) {
       el.readOnly = false;
       el.value = "";
       el.focus();
     }
-    setRunId((value) => value + 1);
-    setPhase("play");
   }
 
   function start(settings: ZetamacSettings) {
@@ -452,81 +459,82 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
   const mistypeTotal =
     solved.reduce((sum, row) => sum + row.mistakes, 0) + (phase === "done" ? droppedMistakes : 0);
   const playing = phase === "play";
+  const secondsLeft = Math.max(0, Math.ceil(remainingMs / 1000));
+  const problemDrill = playing && runMode.kind === "drill" && runMode.goal === "problems";
 
   return (
-    <div className={styles.wrap}>
+    <div className={styles.root} data-phase={phase} onPointerDown={holdFocus}>
       {phase !== "setup" && sessionMeta != null ? (
         <SessionBridge key={runId} meta={sessionMeta} apiRef={apiRef} />
       ) : null}
-      <div className={styles.column} onPointerDown={holdFocus}>
-        {phase === "setup" ? (
-          <>
-            <div className={styles.presets} role="group" aria-label="Mode">
-              <button
-                type="button"
-                className={activity === "sprint" ? styles.presetOn : styles.preset}
-                aria-pressed={activity === "sprint"}
-                onClick={() => setActivity("sprint")}
-              >
-                Sprint
-              </button>
-              <button
-                type="button"
-                className={activity === "drill" ? styles.presetOn : styles.preset}
-                aria-pressed={activity === "drill"}
-                onClick={() => setActivity("drill")}
-              >
-                Drill
-              </button>
-            </div>
-            {activity === "sprint" ? (
-              <Setup initial={stored} onStart={start} />
-            ) : (
-              <DrillSetup
-                categoryId={drillCategory}
-                goal={drillGoal}
-                starting={starting}
-                waiting={drillRequest.weakest && !weakestChecked}
-                weakestLabel={drillRequest.weakest ? weakestLabel : null}
-                missedWeakest={drillRequest.weakest && weakestChecked && weakestLabel == null}
-                onCategory={(id) => {
-                  categoryTouched.current = true;
-                  setDrillCategory(id);
-                }}
-                onGoal={setDrillGoal}
-                onStart={() => void startDrill()}
+      {phase === "setup" ? (
+        <div className={styles.sheet}>
+          <fieldset className={styles.mode}>
+            <legend className={styles.srOnly}>Mode</legend>
+            <label>
+              <input
+                type="radio"
+                name="zetamac-mode"
+                checked={activity === "sprint"}
+                onChange={() => setActivity("sprint")}
               />
+              Sprint
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="zetamac-mode"
+                checked={activity === "drill"}
+                onChange={() => setActivity("drill")}
+              />
+              Drill
+            </label>
+          </fieldset>
+          {activity === "sprint" ? (
+            <Setup initial={stored} onStart={start} />
+          ) : (
+            <DrillSetup
+              categoryId={drillCategory}
+              goal={drillGoal}
+              starting={starting}
+              waiting={drillRequest.weakest && !weakestChecked}
+              weakestLabel={drillRequest.weakest ? weakestLabel : null}
+              missedWeakest={drillRequest.weakest && weakestChecked && weakestLabel == null}
+              onCategory={(id) => {
+                categoryTouched.current = true;
+                setDrillCategory(id);
+              }}
+              onGoal={setDrillGoal}
+              onStart={() => void startDrill()}
+            />
+          )}
+        </div>
+      ) : null}
+      {playing ? (
+        <div className={styles.hud}>
+          <p className={styles.hudSide} data-testid="zetamac-time">
+            {problemDrill && runMode.kind === "drill" ? (
+              <>
+                <span className={styles.srOnly}>Progress </span>
+                {score} / {runMode.count}
+              </>
+            ) : (
+              <>Seconds left: {secondsLeft}</>
             )}
-          </>
-        ) : null}
-        {playing ? (
-          <div className={styles.play}>
-            {runMode.kind === "drill" ? (
-              <p className={styles.drillSkill} data-testid="zetamac-drill-skill">
-                {skillById(runMode.categoryId)?.label ?? "Drill"}
-              </p>
-            ) : null}
-            <div className={styles.hud}>
-              <p className={styles.clock} data-testid="zetamac-time">
-                {runMode.kind === "drill" && runMode.goal === "problems" ? (
-                  <>
-                    <span className={styles.srOnly}>Progress </span>
-                    {score} / {runMode.count}
-                  </>
-                ) : (
-                  <>
-                    <span className={styles.srOnly}>Time left </span>
-                    {formatClock(remainingMs)}
-                  </>
-                )}
-              </p>
-              <p className={styles.solved}>
-                <span className={styles.solvedNum} data-testid="zetamac-score">
-                  {score}
-                </span>
-                <span className={styles.solvedLabel}>solved</span>
-              </p>
-            </div>
+          </p>
+          <p className={styles.hudSide}>
+            Score: <span data-testid="zetamac-score">{score}</span>
+          </p>
+        </div>
+      ) : null}
+      {playing && runMode.kind === "drill" ? (
+        <p className={styles.drillSkill} data-testid="zetamac-drill-skill">
+          {skillById(runMode.categoryId)?.label ?? "Drill"}
+        </p>
+      ) : null}
+      <div className={styles.band} data-phase={phase}>
+        <div className={styles.expr}>
+          {playing ? (
             <p
               id="zetamac-problem"
               className={styles.problem}
@@ -538,12 +546,51 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
               aria-label={speakProblem(problem)}
             >
               <span aria-hidden="true">
-                {problem.a}
-                <span className={styles.symbol}>{operationSymbol(problem.op)}</span>
-                {problem.b}
+                {problem.a} {operationSymbol(problem.op)} {problem.b}
               </span>
             </p>
-          </div>
+          ) : null}
+          <span className={styles.field}>
+            {playing ? (
+              <span className={styles.equals} aria-hidden="true">
+                =
+              </span>
+            ) : null}
+            <label className={playing ? styles.answerLabel : styles.ghost} aria-hidden={playing ? undefined : true}>
+              <span className={styles.srOnly}>Answer</span>
+              <input
+                ref={inputRef}
+                className={playing && wrongFlash ? `${styles.answer} ${styles.miss}` : styles.answer}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                enterKeyHint="done"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                name="zetamac-answer"
+                aria-label="Answer"
+                aria-describedby={playing ? "zetamac-problem zetamac-keys" : undefined}
+                tabIndex={playing ? 0 : -1}
+                readOnly={!playing}
+                data-testid="zetamac-answer"
+                onInput={onAnswer}
+                onKeyDown={onAnswerKeyDown}
+                onBlur={onAnswerBlur}
+              />
+            </label>
+          </span>
+        </div>
+        {playing ? (
+          <p id="zetamac-keys" className={styles.keys}>
+            Digits 0–9, Backspace
+          </p>
+        ) : null}
+        {playing && saveError ? (
+          <p className={styles.formError} role="status">
+            {saveError}
+          </p>
         ) : null}
         {phase === "done" && runMode.kind === "sprint" ? (
           <Done
@@ -582,50 +629,10 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
             onExit={onExit}
           />
         ) : null}
-        <label className={playing ? styles.answerBlock : styles.ghost}
-          aria-hidden={playing ? undefined : true}
-        >
-          <span className={playing ? styles.answerCaption : styles.srOnly}>Answer</span>
-          <input
-            ref={inputRef}
-            className={
-              playing
-                ? wrongFlash
-                  ? `${styles.answer} ${styles.answerBad}`
-                  : styles.answer
-                : styles.ghostInput
-            }
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            enterKeyHint="done"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            name="zetamac-answer"
-            aria-label="Answer"
-            aria-describedby={playing ? "zetamac-problem zetamac-keys" : undefined}
-            tabIndex={playing ? 0 : -1}
-            readOnly={!playing}
-            data-testid="zetamac-answer"
-            onInput={onAnswer}
-            onKeyDown={onAnswerKeyDown}
-            onBlur={onAnswerBlur}
-          />
-          <span id="zetamac-keys" className={playing ? styles.keys : styles.srOnly}>
-            Digits 0–9, Backspace
-          </span>
-          {playing && saveError ? (
-            <span className={styles.hintBad} role="status">
-              {saveError}
-            </span>
-          ) : null}
-        </label>
-        <p className={styles.srOnly} role="status" aria-live="polite">
-          {live}
-        </p>
       </div>
+      <p className={styles.srOnly} role="status" aria-live="polite">
+        {live}
+      </p>
     </div>
   );
 }
@@ -659,6 +666,8 @@ function SessionBridge({
   return null;
 }
 
+const DURATION_OPTIONS = ["30", "60", "120", "300", "600"] as const;
+
 function DrillSetup({
   categoryId,
   goal,
@@ -682,31 +691,35 @@ function DrillSetup({
 }) {
   const skill = skillById(categoryId);
   return (
-    <section className={styles.setup} aria-labelledby="zetamac-drill-title">
-      <h2 id="zetamac-drill-title" className={styles.setupTitle}>
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!starting && !waiting) onStart();
+      }}
+    >
+      <h2 id="zetamac-drill-title" className={styles.sheetTitle}>
         Drill
       </h2>
       <p className={styles.lede}>
-        Same as a sprint: the next problem starts when the answer is right. Facts you miss, or take
-        longer on, come up more often.
+        Same rules as a sprint. Facts you miss, or take longer on, come up more often.
       </p>
       {waiting ? (
-        <p className={styles.rangeNote} role="status">
+        <p className={styles.note} role="status">
           Checking your sprint log…
         </p>
       ) : missedWeakest ? (
-        <p className={styles.rangeNote} role="status">
+        <p className={styles.note} role="status">
           Not enough sprint tries to pick a weakest skill yet.
         </p>
       ) : weakestLabel && weakestLabel === skill?.label ? (
-        <p className={styles.rangeNote} role="status">
+        <p className={styles.note} role="status">
           Your weakest sprint skill right now is {weakestLabel}.
         </p>
       ) : null}
-      <label className={styles.skillLabel}>
+      <label className={styles.stackLabel}>
         Skill
         <select
-          className={styles.skillSelect}
+          className={styles.select}
           value={categoryId}
           aria-describedby="zetamac-skill-blurb"
           onChange={(event) => onCategory(event.target.value)}
@@ -722,37 +735,41 @@ function DrillSetup({
           ))}
         </select>
       </label>
-      <p id="zetamac-skill-blurb" className={styles.rangeNote}>
+      <p id="zetamac-skill-blurb" className={styles.note}>
         {skill?.blurb}
       </p>
-      <div className={styles.presets} role="group" aria-label="Drill goal">
-        <button
-          type="button"
-          className={goal === "problems" ? styles.presetOn : styles.preset}
-          aria-pressed={goal === "problems"}
-          onClick={() => onGoal("problems")}
-        >
+      <fieldset className={styles.mode}>
+        <legend className={styles.srOnly}>Drill goal</legend>
+        <label>
+          <input
+            type="radio"
+            name="zetamac-goal"
+            checked={goal === "problems"}
+            onChange={() => onGoal("problems")}
+          />
           {DRILL_PROBLEM_GOAL} problems
-        </button>
-        <button
-          type="button"
-          className={goal === "seconds" ? styles.presetOn : styles.preset}
-          aria-pressed={goal === "seconds"}
-          onClick={() => onGoal("seconds")}
-        >
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="zetamac-goal"
+            checked={goal === "seconds"}
+            onChange={() => onGoal("seconds")}
+          />
           {DRILL_SECOND_GOAL} seconds
+        </label>
+      </fieldset>
+      <div className={styles.actions}>
+        <button
+          type="submit"
+          className={styles.start}
+          data-testid="zetamac-start-drill"
+          disabled={starting || waiting}
+        >
+          {starting ? "Starting…" : "Start drill"}
         </button>
       </div>
-      <button
-        type="button"
-        className={styles.primary}
-        data-testid="zetamac-start-drill"
-        disabled={starting || waiting}
-        onClick={onStart}
-      >
-        {starting ? "Starting…" : "Start drill"}
-      </button>
-    </section>
+    </form>
   );
 }
 
@@ -792,61 +809,63 @@ function DrillDone({
   const label = skillById(run.categoryId)?.label ?? "This skill";
   return (
     <section className={styles.done} aria-labelledby="zetamac-drill-done">
-      <p className={styles.drillSkill}>{label}</p>
-      <h2 id="zetamac-drill-done" className={styles.scoreHero}>
-        {score}
+      <p className={styles.note}>{label}</p>
+      <h2 id="zetamac-drill-done" className={styles.scoreLine}>
+        Score: {score}
         <span className={styles.srOnly}>{score === 1 ? " problem solved" : " problems solved"}</span>
       </h2>
-      <p className={styles.scoreLine}>
+      <p className={styles.note}>
         {run.goal === "problems" ? `of ${run.count} problems` : `in ${run.count} seconds`}
-      </p>
-      <p className={styles.scoreLine}>
-        {meanMs == null ? "No problems solved" : `${formatDuration(meanMs)} average`}
+        {meanMs == null ? "" : ` · ${formatDuration(meanMs)} average`}
       </p>
       {mistypes > 0 ? (
-        <p className={styles.mistypeTotal}>
+        <p className={styles.note}>
           {mistypes} {mistypes === 1 ? "mistype" : "mistypes"}
         </p>
       ) : null}
       <p className={tone} data-testid="zetamac-drill-compare">
         {comparison.speed}
       </p>
-      {comparison.errors ? <p className={styles.saved}>{comparison.errors}</p> : null}
+      {comparison.errors ? <p className={styles.note}>{comparison.errors}</p> : null}
       {prior ? (
-        <p className={styles.saved}>
+        <p className={styles.note}>
           Last drill: {prior.solved} solved · {formatDuration(prior.meanMs)} average
           {prior.errors > 0
             ? ` · ${prior.errors} ${prior.errors === 1 ? "mistype" : "mistypes"}`
             : ""}
         </p>
       ) : null}
-      <p className={styles.saved}>{saveError ?? "Saved on this device."}</p>
+      <p className={styles.note}>{saveError ?? "Saved on this device."}</p>
       {slow.length > 0 ? (
         <>
           <h3 className={styles.subhead}>Slowest this drill</h3>
           <ol className={styles.slowList}>
             {slow.map((row, index) => (
-              <li key={`${row.problem.op}-${row.problem.a}-${row.problem.b}-${index}`} className={styles.slowItem}>
-                <span className={styles.slowFact}>
+              <li key={`${row.problem.op}-${row.problem.a}-${row.problem.b}-${index}`}>
+                <span>
                   {formatProblem(row.problem)} = {row.problem.expected}
                 </span>
-                <span className={styles.slowTime}>{formatDuration(row.durationMs)}</span>
+                <span>{formatDuration(row.durationMs)}</span>
               </li>
             ))}
           </ol>
         </>
       ) : null}
-      <div className={styles.doneActions}>
-        <button ref={replayRef} type="button" className={styles.primary} onClick={onReplay}>
-          Drill again
+      <p className={styles.endLinks}>
+        <button ref={replayRef} type="button" className={styles.linkButton} onClick={onReplay}>
+          Try again
         </button>
-        <button type="button" className={styles.secondary} onClick={onPick}>
-          Another skill
+        {" or "}
+        <button type="button" className={styles.linkButton} onClick={onPick}>
+          pick another skill
         </button>
-        <button type="button" className={styles.secondary} onClick={onExit}>
+        .
+      </p>
+      <p className={styles.endLinks}>
+        <button type="button" className={styles.linkButton} onClick={onExit}>
           Home
         </button>
-      </div>
+      </p>
     </section>
   );
 }
@@ -860,6 +879,7 @@ function Setup({
 }) {
   const [draft, setDraft] = useState<SettingsDraft>(() => draftFromSettings(initial));
   const parsed: DraftResult = settingsFromDraft(draft);
+  const knownDuration = (DURATION_OPTIONS as readonly string[]).includes(draft.seconds);
 
   useEffect(() => {
     const next = settingsFromDraft(draft);
@@ -877,117 +897,130 @@ function Setup({
   }
 
   return (
-    <section className={styles.setup} aria-labelledby="zetamac-setup-title">
-      <h2 id="zetamac-setup-title" className={styles.setupTitle}>
-        Sprint
+    <form
+      aria-labelledby="zetamac-setup-title"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (parsed.ok) onStart(parsed.settings);
+      }}
+    >
+      <h2 id="zetamac-setup-title" className={styles.sheetTitle}>
+        Arithmetic Game
       </h2>
       <p className={styles.lede}>
-        Type the answer. The next problem starts the moment it’s right — no Enter.
+        A fast speed drill. You get two minutes to solve as many problems as you can.
       </p>
-      <div className={styles.presets} role="group" aria-label="Duration presets">
-        {DURATION_PRESETS.map((seconds) => {
-          const label = seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds}s`;
-          const selected = draft.seconds === String(seconds);
-          return (
-            <button
-              key={seconds}
-              type="button"
-              className={selected ? styles.presetOn : styles.preset}
-              aria-pressed={selected}
-              onClick={() => setDraft((current) => ({ ...current, seconds: String(seconds) }))}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-      <label className={styles.secondsRow}>
-        <span>Seconds</span>
-        <input
-          className={styles.secondsInput}
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          autoComplete="off"
-          aria-label="Seconds"
-          value={draft.seconds}
-          onChange={(event) =>
-            setDraft((current) => ({ ...current, seconds: event.target.value }))
-          }
-        />
-      </label>
-      <div className={styles.ops} role="group" aria-label="Operations">
-        {(["add", "sub", "mul", "div"] as const).map((op) => {
-          const on = draft[op];
-          return (
-            <button
-              key={op}
-              type="button"
-              className={on ? styles.opOn : styles.op}
-              aria-pressed={on}
-              onClick={() => toggle(op)}
-            >
-              <span>{OP_LABEL[op]}</span>
-              <span className={styles.flag}>{on ? "On" : "Off"}</span>
-            </button>
-          );
-        })}
-      </div>
-      <fieldset className={styles.ranges}>
-        <legend className={styles.legend}>Addition operands</legend>
-        <p className={styles.rangeNote}>Subtraction reverses these additions.</p>
-        <RangeFields
-          draft={draft}
-          setDraft={setDraft}
-          prefix="add"
-          group="Addition"
-        />
-      </fieldset>
-      <fieldset className={styles.ranges}>
-        <legend className={styles.legend}>Multiplication factors</legend>
-        <p className={styles.rangeNote}>Division reverses these multiplications.</p>
-        <RangeFields
-          draft={draft}
-          setDraft={setDraft}
-          prefix="mul"
-          group="Multiplication"
-        />
-      </fieldset>
+      <p className={styles.lede}>Type the answer. The next problem starts the moment it’s right.</p>
+      <dl className={styles.options}>
+        <dt>
+          <label>
+            <input type="checkbox" checked={draft.add} onChange={() => toggle("add")} />
+            Addition
+          </label>
+        </dt>
+        <dd>
+          <RangeLine draft={draft} setDraft={setDraft} prefix="add" group="Addition" symbol="+" />
+        </dd>
+        <dt>
+          <label>
+            <input type="checkbox" checked={draft.sub} onChange={() => toggle("sub")} />
+            Subtraction
+          </label>
+        </dt>
+        <dd>Addition problems in reverse.</dd>
+        <dt>
+          <label>
+            <input type="checkbox" checked={draft.mul} onChange={() => toggle("mul")} />
+            Multiplication
+          </label>
+        </dt>
+        <dd>
+          <RangeLine
+            draft={draft}
+            setDraft={setDraft}
+            prefix="mul"
+            group="Multiplication"
+            symbol="×"
+          />
+        </dd>
+        <dt>
+          <label>
+            <input type="checkbox" checked={draft.div} onChange={() => toggle("div")} />
+            Division
+          </label>
+        </dt>
+        <dd>Multiplication problems in reverse.</dd>
+      </dl>
       <p id="zetamac-settings-error" className={styles.formError} role="status">
         {parsed.ok ? "" : parsed.message}
       </p>
+      <div className={styles.actions}>
+        <label>
+          Duration
+          <select
+            className={styles.select}
+            aria-label="Duration"
+            value={knownDuration ? draft.seconds : "custom"}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === "custom") return;
+              setDraft((current) => ({ ...current, seconds: value }));
+            }}
+          >
+            {DURATION_OPTIONS.map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {seconds} seconds
+              </option>
+            ))}
+            {knownDuration ? null : (
+              <option value="custom">
+                {draft.seconds.trim() === "" ? "Custom" : `${draft.seconds} seconds`}
+              </option>
+            )}
+          </select>
+        </label>
+        <label>
+          Seconds
+          <input
+            className={styles.secondsInput}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            aria-label="Seconds"
+            value={draft.seconds}
+            onChange={(event) =>
+              setDraft((current) => ({ ...current, seconds: event.target.value }))
+            }
+          />
+        </label>
+        <button type="submit" className={styles.start} data-testid="zetamac-start" disabled={!parsed.ok}>
+          Start
+        </button>
+      </div>
       <button
         type="button"
-        className={styles.primary}
-        data-testid="zetamac-start"
-        disabled={!parsed.ok}
-        onClick={() => {
-          if (parsed.ok) onStart(parsed.settings);
-        }}
-      >
-        Start
-      </button>
-      <button
-        type="button"
-        className={styles.secondary}
+        className={styles.linkButton}
         onClick={() => setDraft(draftFromSettings(defaultSettings()))}
       >
         Reset ranges
       </button>
-    </section>
+    </form>
   );
 }
 
-function RangeFields({
+function RangeLine({
   draft,
   setDraft,
   prefix,
   group,
+  symbol,
 }: {
   draft: SettingsDraft;
   setDraft: Dispatch<SetStateAction<SettingsDraft>>;
   prefix: "add" | "mul";
   group: string;
+  symbol: string;
 }) {
   const fields = [
     ["LeftMin", "left minimum"],
@@ -995,50 +1028,41 @@ function RangeFields({
     ["RightMin", "right minimum"],
     ["RightMax", "right maximum"],
   ] as const;
+  const inputs = fields.map(([suffix, name]) => {
+    const key = `${prefix}${suffix}` as keyof SettingsDraft;
+    return (
+      <input
+        key={suffix}
+        className={styles.bound}
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        aria-label={`${group} ${name}`}
+        value={String(draft[key])}
+        onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
+      />
+    );
+  });
   return (
-    <div className={styles.rangeTable}>
-      <span />
-      <span className={styles.colHead}>Min</span>
-      <span className={styles.colHead}>Max</span>
-      <span className={styles.rowHead}>Left</span>
-      {fields.slice(0, 2).map(([suffix, name]) => {
-        const key = `${prefix}${suffix}` as keyof SettingsDraft;
-        return (
-          <input
-            key={suffix}
-            className={styles.bound}
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            autoComplete="off"
-            aria-label={`${group} ${name}`}
-            value={String(draft[key])}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, [key]: event.target.value }))
-            }
-          />
-        );
-      })}
-      <span className={styles.rowHead}>Right</span>
-      {fields.slice(2).map(([suffix, name]) => {
-        const key = `${prefix}${suffix}` as keyof SettingsDraft;
-        return (
-          <input
-            key={suffix}
-            className={styles.bound}
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            autoComplete="off"
-            aria-label={`${group} ${name}`}
-            value={String(draft[key])}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, [key]: event.target.value }))
-            }
-          />
-        );
-      })}
-    </div>
+    <span className={styles.rangeLine}>
+      <span>Range:</span>
+      <span className={styles.rangeGroup}>
+        <span>(</span>
+        {inputs[0]}
+        <span>to</span>
+        {inputs[1]}
+        <span>)</span>
+      </span>
+      <span className={styles.rangeGroup}>
+        <span>{symbol}</span>
+        <span>(</span>
+        {inputs[2]}
+        <span>to</span>
+        {inputs[3]}
+        <span>)</span>
+      </span>
+    </span>
   );
 }
 
@@ -1067,34 +1091,44 @@ function Done({
 }) {
   return (
     <section className={styles.done} aria-labelledby="zetamac-done-title">
-      <h2 id="zetamac-done-title" className={styles.scoreHero}>
-        {score}
+      <h2 id="zetamac-done-title" className={styles.scoreLine}>
+        Score: {score}
         <span className={styles.srOnly}>{score === 1 ? " problem solved" : " problems solved"}</span>
       </h2>
-      <p className={styles.scoreLine}>in {seconds} seconds</p>
+      <p className={styles.endLinks}>
+        <button ref={replayRef} type="button" className={styles.linkButton} onClick={onReplay}>
+          Try again
+        </button>
+        {" or "}
+        <button type="button" className={styles.linkButton} onClick={onSettings}>
+          change settings
+        </button>
+        .
+      </p>
+      <p className={styles.note}>in {seconds} seconds</p>
       {mistypes > 0 ? (
-        <p className={styles.mistypeTotal}>
+        <p className={styles.note}>
           {mistypes} {mistypes === 1 ? "mistype" : "mistypes"}
         </p>
       ) : null}
-      <p className={styles.saved}>{saveError ?? "Saved on this device."}</p>
+      <p className={styles.note}>{saveError ?? "Saved on this device."}</p>
       {slow.length === 0 ? (
-        <p className={styles.emptySlow}>No problems solved.</p>
+        <p className={styles.note}>No problems solved.</p>
       ) : (
         <>
           <h3 className={styles.subhead}>Slowest problems</h3>
           {solvedCount > slow.length ? (
-            <p className={styles.more}>
+            <p className={styles.note}>
               Showing the {slow.length} slowest of {solvedCount}.
             </p>
           ) : null}
           <ol className={styles.slowList}>
             {slow.map((row, index) => (
-              <li key={`${row.problem.op}-${row.problem.a}-${row.problem.b}-${index}`} className={styles.slowItem}>
-                <span className={styles.slowFact}>
+              <li key={`${row.problem.op}-${row.problem.a}-${row.problem.b}-${index}`}>
+                <span>
                   {formatProblem(row.problem)} = {row.problem.expected}
                 </span>
-                <span className={styles.slowTime}>{formatDuration(row.durationMs)}</span>
+                <span>{formatDuration(row.durationMs)}</span>
                 {row.mistakes > 0 ? (
                   <span className={styles.slowMeta}>
                     {row.mistakes} {row.mistakes === 1 ? "mistype" : "mistypes"}
@@ -1105,17 +1139,11 @@ function Done({
           </ol>
         </>
       )}
-      <div className={styles.doneActions}>
-        <button ref={replayRef} type="button" className={styles.primary} onClick={onReplay}>
-          Play again
-        </button>
-        <button type="button" className={styles.secondary} onClick={onSettings}>
-          Settings
-        </button>
-        <button type="button" className={styles.secondary} onClick={onExit}>
+      <p className={styles.endLinks}>
+        <button type="button" className={styles.linkButton} onClick={onExit}>
           Home
         </button>
-      </div>
+      </p>
     </section>
   );
 }
