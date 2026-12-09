@@ -88,6 +88,54 @@ function sample() {
         timedFrom: "deal",
         msSinceLastSet: 800,
       }),
+      move("easy-2", "set1", "set", dec1 + 6, 700, true, {
+        mode: "classic",
+        kind: "claim",
+        boardSize: 12,
+        board: [
+          [0, 0, 0, 0],
+          [1, 1, 1, 1],
+          [2, 2, 2, 2],
+        ],
+        claim: [
+          [0, 0, 0, 0],
+          [1, 1, 1, 1],
+          [2, 2, 2, 2],
+        ],
+        relations: {
+          number: "different",
+          shape: "different",
+          color: "different",
+          shading: "different",
+        },
+        hintsUsed: 0,
+        timedFrom: "deal",
+        msSinceLastSet: 700,
+      }),
+      move("easy-3", "set1", "set", dec1 + 7, 900, true, {
+        mode: "classic",
+        kind: "claim",
+        boardSize: 12,
+        board: [
+          [0, 0, 0, 0],
+          [1, 1, 1, 1],
+          [2, 2, 2, 2],
+        ],
+        claim: [
+          [0, 0, 0, 0],
+          [1, 1, 1, 1],
+          [2, 2, 2, 2],
+        ],
+        relations: {
+          number: "different",
+          shape: "different",
+          color: "different",
+          shading: "different",
+        },
+        hintsUsed: 0,
+        timedFrom: "deal",
+        msSinceLastSet: 900,
+      }),
       move("hard", "set1", "set", dec1 + 4, 2400, true, {
         mode: "classic",
         kind: "claim",
@@ -111,6 +159,54 @@ function sample() {
         hintsUsed: 0,
         timedFrom: "set",
         msSinceLastSet: 2400,
+      }),
+      move("hard-2", "set1", "set", dec1 + 8, 2300, true, {
+        mode: "classic",
+        kind: "claim",
+        boardSize: 12,
+        board: [
+          [0, 0, 0, 0],
+          [0, 1, 1, 1],
+          [0, 2, 2, 2],
+        ],
+        claim: [
+          [0, 0, 0, 0],
+          [0, 1, 1, 1],
+          [0, 2, 2, 2],
+        ],
+        relations: {
+          number: "same",
+          shape: "different",
+          color: "different",
+          shading: "different",
+        },
+        hintsUsed: 0,
+        timedFrom: "set",
+        msSinceLastSet: 2300,
+      }),
+      move("hard-3", "set1", "set", dec1 + 9, 2500, true, {
+        mode: "classic",
+        kind: "claim",
+        boardSize: 12,
+        board: [
+          [0, 0, 0, 0],
+          [0, 1, 1, 1],
+          [0, 2, 2, 2],
+        ],
+        claim: [
+          [0, 0, 0, 0],
+          [0, 1, 1, 1],
+          [0, 2, 2, 2],
+        ],
+        relations: {
+          number: "same",
+          shape: "different",
+          color: "different",
+          shading: "different",
+        },
+        hintsUsed: 0,
+        timedFrom: "set",
+        msSinceLastSet: 2500,
       }),
       move("miss", "set1", "set", dec1 + 5, 100, false, {
         mode: "classic",
@@ -184,7 +280,7 @@ describe("stats dashboard", () => {
     expect(screen.getByRole("heading", { name: "Set types" })).toBeInTheDocument();
     expect(screen.getByText("Easiest")).toBeInTheDocument();
     expect(screen.getByText("Hardest")).toBeInTheDocument();
-    expect(screen.getAllByText(/Number different · Shape different/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/All four different/).length).toBeGreaterThan(0);
 
     expect(screen.getByRole("heading", { name: "Zetamac" })).toBeInTheDocument();
     expect(screen.getByText("Fastest fact")).toBeInTheDocument();

@@ -300,6 +300,7 @@ describe("labels, keys, and the logged payload", () => {
       hintsUsed: 2,
       timedFrom: "set",
       msSinceLastSet: 1800,
+      play: "classic",
     });
     expect(claim.board[0]).not.toBe(board[0]);
 
@@ -317,6 +318,21 @@ describe("labels, keys, and the logged payload", () => {
     expect(none.hintsUsed).toBe(0);
     expect(none.msSinceLastSet).toBe(0);
     expect(none.boardSize).toBe(board.length);
+    expect(none.play).toBe("classic");
+    expect(none.drill).toBeUndefined();
     expect(JSON.parse(JSON.stringify(none))).toEqual(none);
+
+    const practice = buildMovePayload({
+      mode: "classic",
+      board,
+      claim: board,
+      hintsUsed: 0,
+      timedFrom: "deal",
+      msSinceLastSet: 1000,
+      play: "practice",
+      drill: "sdds",
+    });
+    expect(practice.play).toBe("practice");
+    expect(practice.drill).toBe("SDDS");
   });
 });

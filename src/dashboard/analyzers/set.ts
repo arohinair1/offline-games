@@ -1,170 +1,63 @@
-import { SET_ATTRIBUTES, type SetAttribute, type SetMovePayload, type SetRelations } from "../../games/set/payload";
 import type { GameStatsAnalyzer, GameStatsReport } from "../../games/types";
-import type { Move } from "../../stats";
-import { countPhrase, formatDuration, mean, meansDiffer, rankByMean } from "../format";
+import { buildTypeCatalog, formatFindTime, type TypeSummary } from "../../games/set/typeStats";
 
 /**
- * Easiest and hardest Set types, by attribute pattern.
+ * Easiest and hardest Set types, in ordinary language.
  *
- * A found Set is `correct: true`, `kind: "claim"`, and `relations` of `same`
- * or `different` on number, shape, color, and shading. `mixed` is not a Set.
- * `kind: "no-set"` is not a Set, even when the call was right.
+ * A found set is a correct claim whose four traits are each all the same or
+ * all different. Time is the move's `durationMs` (how long that board was up).
+ * Practice drills use the same payload with `play: "practice"` and stay out of
+ * the ranking, so a drill cannot make a type look easy or hard.
  *
- * Time is the move's `durationMs`: how long that board was up. `msSinceLastSet`
- * also covers earlier boards, so it is not the pattern clock. Hinted finds
- * stay in the average; the row counts `hintsUsed`.
+ * A type is ranked only after 3 classic or junior finds.
  */
-
-const LABELS: Record<SetAttribute, string> = {
-  number: "Number",
-  shape: "Shape",
-  color: "Color",
-  shading: "Shading",
-};
-
-interface Group {
-  label: string;
-  mean: number;
-  count: number;
-  detail: string;
-}
-
 export const setPatternAnalyzer: GameStatsAnalyzer = {
   id: "set-patterns",
   title: "Set types",
-  description: "Easiest and hardest attribute patterns, by average time to find the Set.",
-  analyze({ moves }): GameStatsReport | null {
-    const groups = new Map<string, { durations: number[]; boards: number[]; hints: number }>();
-    for (const move of moves) {
-      const found = readFoundSet(move);
-      if (!found) continue;
-      const key = patternKey(found.relations);
-      const group = groups.get(key) ?? { durations: [], boards: [], hints: 0 };
-      group.durations.push(move.durationMs);
-      if (found.boardSize != null) group.boards.push(found.boardSize);
-      group.hints += found.hintsUsed;
-      groups.set(key, group);
-    }
-    if (groups.size === 0) return null;
-
-    const ranked = rankByMean(
-      [...groups.entries()].map(([key, group]) => ({
-        label: patternLabel(key),
-        mean: mean(group.durations) ?? 0,
-        count: group.durations.length,
-        detail: rowDetail(group.durations.length, group.boards, group.hints),
+  description:
+    "Which kinds of sets are fastest and slowest. A kind needs at least 3 finds before it is ranked. Practice drills stay separate.",
+  analyze({ sessions, moves }): GameStatsReport | null {
+    const catalog = buildTypeCatalog({ sessions, moves });
+    if (catalog.classicFinds === 0 && catalog.practiceFinds === 0) return null;
+    return {
+      metrics: metricsFor(catalog.ranked),
+      rows: catalog.ranked.map((type) => ({
+        label: type.label,
+        value: formatFindTime(type.classicMean ?? 0),
+        detail: rowDetail(type),
       })),
-    );
-    return report(ranked);
+      note: catalog.insight,
+    };
   },
 };
 
-function report(ranked: readonly Group[]): GameStatsReport | null {
+function metricsFor(ranked: readonly TypeSummary[]): GameStatsReport["metrics"] {
   const easiest = ranked[0];
   const hardest = ranked[ranked.length - 1];
-  if (easiest == null || hardest == null) return null;
-  const metrics =
-    ranked.length === 1
-      ? [{ label: "Only type", value: easiest.label, hint: hint(easiest) }]
-      : meansDiffer(ranked)
-        ? [
-            { label: "Easiest", value: easiest.label, hint: hint(easiest) },
-            { label: "Hardest", value: hardest.label, hint: hint(hardest) },
-          ]
-        : [{ label: "Types", value: String(ranked.length), hint: "Same average time" }];
-  return {
-    metrics,
-    rows: ranked.map((group) => ({
-      label: group.label,
-      value: formatDuration(group.mean),
-      detail: group.detail,
-    })),
-    note: "Average time to find the Set, from when the board last changed. Misses and no-set calls are left out.",
-  };
-}
-
-function hint(group: Group): string {
-  return `${formatDuration(group.mean)} average · ${countPhrase(group.count, "set")}`;
-}
-
-function rowDetail(count: number, boards: readonly number[], hints: number): string {
-  const parts = [countPhrase(count, "set")];
-  const board = boardPhrase(boards);
-  if (board) parts.push(board);
-  if (hints > 0) parts.push(countPhrase(hints, "hint"));
-  return parts.join(" · ");
-}
-
-function boardPhrase(boards: readonly number[]): string | null {
-  if (boards.length === 0) return null;
-  const min = Math.min(...boards);
-  const max = Math.max(...boards);
-  return min === max ? `board ${min}` : `boards ${min}–${max}`;
-}
-
-function patternKey(relations: SetRelations): string {
-  return SET_ATTRIBUTES.map((attribute) => `${attribute}:${relations[attribute]}`).join("|");
-}
-
-function patternLabel(key: string): string {
-  return key
-    .split("|")
-    .map((part) => {
-      const [name, relation] = part.split(":");
-      const word = LABELS[name as SetAttribute] ?? name;
-      return `${word} ${relation ?? ""}`.trim();
-    })
-    .join(" · ");
-}
-
-interface FoundSet {
-  relations: SetRelations;
-  boardSize: number | null;
-  hintsUsed: number;
-}
-
-function readFoundSet(move: Move): FoundSet | null {
-  if (move.gameId !== "set" || move.correct !== true) return null;
-  if (!Number.isFinite(move.durationMs) || move.durationMs < 0) return null;
-  if (!isSetPayload(move.payload) || move.payload.kind !== "claim") return null;
-  const relations = readRelations(move.payload.relations);
-  if (!relations) return null;
-  return {
-    relations,
-    boardSize: readBoardSize(move.payload),
-    hintsUsed: readHints(move.payload.hintsUsed),
-  };
-}
-
-function isSetPayload(value: unknown): value is SetMovePayload {
-  if (!isRecord(value)) return false;
-  return value.kind === "claim" || value.kind === "no-set";
-}
-
-function readRelations(value: unknown): SetRelations | null {
-  if (!isRecord(value)) return null;
-  const relations = {} as SetRelations;
-  for (const attribute of SET_ATTRIBUTES) {
-    const relation = value[attribute];
-    if (relation !== "same" && relation !== "different") return null;
-    relations[attribute] = relation;
+  if (easiest == null || hardest == null) {
+    return [{ label: "Ranked", value: "None yet", hint: "A type needs 3 finds" }];
   }
-  return relations;
-}
-
-function readBoardSize(payload: SetMovePayload): number | null {
-  if (typeof payload.boardSize === "number" && Number.isInteger(payload.boardSize) && payload.boardSize > 0) {
-    return payload.boardSize;
+  if (ranked.length === 1) {
+    return [{ label: "Only type", value: easiest.label, hint: hint(easiest) }];
   }
-  if (Array.isArray(payload.board) && payload.board.length > 0) return payload.board.length;
-  return null;
+  if (easiest.classicMean === hardest.classicMean) {
+    return [{ label: "Types", value: String(ranked.length), hint: "Same average time" }];
+  }
+  return [
+    { label: "Easiest", value: easiest.label, hint: hint(easiest) },
+    { label: "Hardest", value: hardest.label, hint: hint(hardest) },
+  ];
 }
 
-function readHints(value: unknown): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
-  return Math.round(value);
+function hint(type: TypeSummary): string {
+  const noun = type.classicCount === 1 ? "set" : "sets";
+  return `${formatFindTime(type.classicMean ?? 0)} average · ${type.classicCount} ${noun}`;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+function rowDetail(type: TypeSummary): string {
+  const noun = type.classicCount === 1 ? "set" : "sets";
+  const count = `${type.classicCount} ${noun}`;
+  if (type.hints <= 0) return count;
+  const hints = type.hints === 1 ? "hint" : "hints";
+  return `${count} · ${type.hints} ${hints}`;
 }
