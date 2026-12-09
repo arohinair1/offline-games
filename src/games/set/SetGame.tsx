@@ -2,13 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useSearchParams } from "react-router";
 import { nowEpochMs, useGameSession } from "../../stats";
 import type { GamePlayProps } from "../types";
+import { FoundLog, type FoundEntry } from "./FoundLog";
 import SetPractice from "./SetPractice";
+import { SetBoard } from "./SetBoard";
+import { SetCardFace } from "./SetCard";
 import {
   SET_MODES,
   buildMovePayload,
-  cardKey,
-  cardKeyCap,
-  cardLabel,
   dealMore,
   hasSet,
   hintCards,
@@ -23,8 +23,8 @@ import {
 } from "./logic";
 import type { SetCard, SetMode, SetTimedFrom } from "./payload";
 import { setGameId } from "./payload";
-import { SetCardFace } from "./SetCard";
 import styles from "./SetGame.module.css";
+import theme from "./SetTheme.module.css";
 
 const FEEDBACK_MS = 320;
 
@@ -122,11 +122,22 @@ function SetMenu({
   }, [onPractice, onStart]);
 
   return (
-    <section className={styles.root} aria-label="Choose a Set game">
+    <section className={`${styles.menu} ${theme.theme}`} aria-label="Choose a Set game">
       <p className={styles.rules}>
         Three cards are a set when every trait is all the same or all different: how many, which
         shape, which color, and solid, striped, or open.
       </p>
+      <div className={styles.samples} aria-hidden="true">
+        <div className={styles.sample}>
+          <SetCardFace card={[0, 0, 0, 0]} marks={false} />
+        </div>
+        <div className={styles.sample}>
+          <SetCardFace card={[1, 1, 1, 1]} marks={false} />
+        </div>
+        <div className={styles.sample}>
+          <SetCardFace card={[2, 2, 2, 2]} marks={false} />
+        </div>
+      </div>
       <div className={styles.modes}>
         <button
           type="button"
@@ -216,6 +227,7 @@ function SetTable({
   const [setsFound, setSetsFound] = useState(0);
   const [misses, setMisses] = useState(0);
   const [hintsTotal, setHintsTotal] = useState(0);
+  const [found, setFound] = useState<FoundEntry[]>([]);
   const [startedAt] = useState(() => performance.now());
   const [clock, setClock] = useState(startedAt);
   const [doneAt, setDoneAt] = useState<number | null>(null);
@@ -224,6 +236,7 @@ function SetTable({
   const lastSetAt = useRef<number | null>(null);
   const timedFromRef = useRef<SetTimedFrom>("deal");
   const hintsRef = useRef(0);
+  const foundId = useRef(0);
   const lock = useRef(false);
   const timer = useRef<number | null>(null);
 
@@ -334,6 +347,10 @@ function SetTable({
       if (ok) {
         lastSetAt.current = performance.now();
         const next = playSet(current, ordered, rules.dealSize);
+        const atMs = Math.max(0, performance.now() - startedAt);
+        foundId.current += 1;
+        const id = foundId.current;
+        setFound((list) => [...list, { id, cards: claim, atMs }]);
         setSetsFound((count) => count + 1);
         setStatus({ text: "That's a set.", tone: "good" });
         later(() => {
@@ -356,7 +373,7 @@ function SetTable({
         setStatus({ text: "Find a set.", tone: "prompt" });
       });
     },
-    [applyBoard, finishDeal, later, mode, recordMove, rules.dealSize, table, takeTiming],
+    [applyBoard, finishDeal, later, mode, recordMove, rules.dealSize, startedAt, table, takeTiming],
   );
 
   const choose = useCallback(
@@ -476,7 +493,7 @@ function SetTable({
         <h2 id="set-done-title" className={styles.doneTitle}>
           Deck clear
         </h2>
-        <p className={styles.score}>
+        <p className={styles.scoreLine}>
           {setsFound === 1 ? "1 set" : `${setsFound} sets`}
           <span aria-hidden="true"> · </span>
           <span className={styles.mean}>{formatClock(elapsed)}</span>
@@ -507,95 +524,64 @@ function SetTable({
   const tone = error ? styles.bad : styles[status.tone];
 
   return (
-    <section className={styles.root} data-mode={mode} aria-label={`${rules.mode} Set`}>
-      <p className={styles.kicker}>{mode === "classic" ? "Classic" : "Junior"}</p>
-      <p className={styles.stats}>
-        <span className={styles.clock}>{formatClock(elapsed)}</span>
-        <span>{setsFound === 1 ? "1 set" : `${setsFound} sets`}</span>
-        <span>{table.deck.length} left</span>
-      </p>
+    <section className={`${styles.play} ${theme.theme}`} data-mode={mode} aria-label={`${rules.mode} Set`}>
+      <header className={styles.topbar}>
+        <p className={styles.clock}>{formatClock(elapsed)}</p>
+        <p className={styles.score}>{setsFound === 1 ? "1 set" : `${setsFound} sets`}</p>
+      </header>
       <p className={tone} role={error ? "alert" : "status"} aria-live="polite">
         {error ?? status.text}
       </p>
-      <div
-        className={styles.board}
-        data-testid="set-board"
-        data-cols={rules.columns}
-        data-marks={marks ? "true" : "false"}
-        role="group"
-        aria-label="Cards on the table"
-      >
-        {table.board.map((card, index) => {
-          const keyCap = cardKeyCap(index, rules.columns);
-          const picked = selected.includes(index);
-          const hinted = hintIndexes.includes(index);
-          const flashed = flash?.indexes.includes(index) ?? false;
-          const label = cardLabel(card);
-          return (
-            <button
-              key={cardKey(card)}
-              type="button"
-              className={cx(
-                styles.card,
-                picked && styles.selected,
-                hinted && styles.hinted,
-                flashed && (flash?.tone === "good" ? styles.goodCard : styles.badCard),
-              )}
-              data-testid="set-card"
-              data-card={cardKey(card)}
-              data-hint={hinted ? "true" : undefined}
-              aria-pressed={picked}
-              aria-keyshortcuts={keyCap ?? undefined}
-              aria-label={
-                keyCap
-                  ? `${label}, key ${keyCap.toUpperCase()}${hinted ? ", hinted" : ""}`
-                  : label
-              }
-              onClick={() => choose(index)}
-            >
-              <SetCardFace card={card} marks={marks} />
-              {keyCap ? (
-                <span className={styles.keycap} aria-hidden="true">
-                  {keyCap}
-                </span>
-              ) : null}
+      <div className={styles.columns}>
+        <div className={styles.mainCol}>
+          <div className={styles.felt}>
+            <SetBoard
+              cards={table.board}
+              columns={rules.columns}
+              marks={marks}
+              selected={selected}
+              hintIndexes={hintIndexes}
+              flash={flash}
+              onChoose={choose}
+            />
+            <p className={styles.remaining}>{deckCopy(table.deck.length)}</p>
+          </div>
+          <div className={styles.tools}>
+            <button type="button" className={styles.tool} onClick={giveHint} aria-keyshortcuts="H">
+              Hint
+              <span className={styles.key} aria-hidden="true">
+                H
+              </span>
             </button>
-          );
-        })}
+            <button
+              type="button"
+              className={styles.tool}
+              onClick={() => void callNoSet()}
+              disabled={table.deck.length === 0}
+              aria-keyshortcuts="N"
+            >
+              No set
+              <span className={styles.key} aria-hidden="true">
+                N
+              </span>
+            </button>
+            <button
+              type="button"
+              className={styles.tool}
+              onClick={onMarks}
+              aria-pressed={marks}
+              aria-keyshortcuts="M"
+            >
+              Marks
+              <span className={styles.key} aria-hidden="true">
+                M
+              </span>
+            </button>
+          </div>
+          <p className={styles.keys}>Tap three cards, or press the key on each one.</p>
+        </div>
+        <FoundLog entries={found} />
       </div>
-      <div className={styles.tools}>
-        <button type="button" className={styles.tool} onClick={giveHint} aria-keyshortcuts="H">
-          Hint
-          <span className={styles.key} aria-hidden="true">
-            H
-          </span>
-        </button>
-        <button
-          type="button"
-          className={styles.tool}
-          onClick={() => void callNoSet()}
-          disabled={table.deck.length === 0}
-          aria-keyshortcuts="N"
-        >
-          No set
-          <span className={styles.key} aria-hidden="true">
-            N
-          </span>
-        </button>
-        <button
-          type="button"
-          className={styles.tool}
-          onClick={onMarks}
-          aria-pressed={marks}
-          aria-keyshortcuts="M"
-        >
-          Marks
-          <span className={styles.key} aria-hidden="true">
-            M
-          </span>
-        </button>
-      </div>
-      <p className={styles.keys}>Tap three cards, or press the key on each one.</p>
     </section>
   );
 }
@@ -605,12 +591,13 @@ function addedCopy(count: number): string {
   return `No set. ${count} more cards.`;
 }
 
+function deckCopy(count: number): string {
+  if (count === 1) return "1 card remaining in the deck";
+  return `${count} cards remaining in the deck`;
+}
+
 function tally(count: number, singular: string, plural: string): string {
   if (count === 0) return `No ${plural}`;
   if (count === 1) return `1 ${singular}`;
   return `${count} ${plural}`;
-}
-
-function cx(...names: Array<string | false | null | undefined>): string {
-  return names.filter((name): name is string => Boolean(name)).join(" ");
 }
