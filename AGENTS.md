@@ -66,6 +66,23 @@ A new IndexedDB index requires a bump of `STATS_DB_VERSION` and an `if (oldVersi
 
 `requestPersistentStorage()` already runs at startup. Do not block rendering on it.
 
+## Dashboard
+
+`src/dashboard/` is the `/stats` route. It reads `listSessions`, `listMoves`, and the JSON backup helpers. It does not open IndexedDB itself.
+
+A game can attach stats without the dashboard importing that game's rules. Set optional `stats` on the `GameModule`:
+
+```ts
+stats: {
+  analyzers: [parityCalls],
+  view: lazy(() => import("./ParityStats")),
+}
+```
+
+An analyzer is `{ id, title, description?, analyze({ sessions, moves }) }`. Return `null` when there is nothing to show, or `{ metrics, rows, note }` and the dashboard lays it out. Parity (`src/games/parity/stats.ts`) is the reference.
+
+Built-in analyzers still run for `set` (`set-patterns`) and `zetamac` (`zetamac-facts`) until the game registers an analyzer with that same id. They read the logged payload and render nothing when no move matches. Do not add Set or Zetamac payload types in `src/stats/payloads.ts`.
+
 ## Checks
 
 `npm test`, `npm run lint`, and `npm run build` should pass before you finish. If you changed caching, routing, or anything that must work with no network, also run `npm run test:offline` (Playwright Chromium).

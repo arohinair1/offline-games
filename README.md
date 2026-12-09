@@ -2,7 +2,7 @@
 
 Games for the hours with no wifi. Aloft is an installable PWA: after one online visit it loads from a service worker, and every score stays in IndexedDB on the device.
 
-This is the shell. Parity is a small reference game that proves the contract. Set, a timed arithmetic sprint, and the stats dashboard plug in later without rewriting the shell.
+This is the shell. Parity is a small reference game that proves the contract. Set and a timed arithmetic sprint plug in beside it. Stats live at `/stats`.
 
 ## Run
 
@@ -25,16 +25,23 @@ npm run dev
 
 ```
 src/
-  App.tsx                 routes: /, /play/:gameId, and later /stats
+  App.tsx                 routes: /, /play/:gameId, /stats
   shell/                  home, game frame, update prompt
   games/registry.ts       one import and one array line per game
   games/<id>/             that game, and nothing else
   stats/                  IndexedDB log, queries, JSON backup, session hook
+  dashboard/              /stats. Reads the log. Games may set GameModule.stats
 ```
 
 The shell renders whatever is in the registry. A game does not add routes or touch another game's folder. Shared UI tokens live as CSS variables in `src/index.css`. Games style themselves with CSS modules.
 
-Vercel serves the Vite build as a static SPA. `vercel.ts` rewrites unknown paths to `index.html` so `/play/parity` and a future `/stats` work on refresh. Real files (`/sw.js`, `/assets/*`, icons) are still served as files.
+Vercel serves the Vite build as a static SPA. `vercel.ts` rewrites unknown paths to `index.html` so `/play/parity` and `/stats` work on refresh. Real files (`/sw.js`, `/assets/*`, icons) are still served as files.
+
+## Dashboard
+
+Open `/stats` on the device. Totals, sessions over time, recent moves, and a per-game score trend come from the log. Export downloads the JSON backup below. Import merges that file into the device, or replaces the local log.
+
+Parity registers `stats.analyzers` on its game module (`src/games/parity/stats.ts`). Set and Zetamac analysis ships with the dashboard and stays blank until those moves exist. A game replaces a built-in by shipping an analyzer with the same id (`set-patterns`, `zetamac-facts`). See `AGENTS.md`.
 
 ## Add a game
 

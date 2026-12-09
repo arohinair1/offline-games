@@ -64,7 +64,13 @@ export function HomeScreen() {
       </section>
       <footer className={styles.foot}>
         <p>{savedCopy(savedMoves)}</p>
-        <p>Works offline after the first visit.</p>
+        <p>
+          <Link className={styles.statsLink} to="/stats">
+            Stats
+          </Link>
+          <span aria-hidden="true"> · </span>
+          Works offline after the first visit.
+        </p>
       </footer>
     </main>
   );
