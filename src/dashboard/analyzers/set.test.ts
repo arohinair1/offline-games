@@ -1,21 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { SetMovePayload, SetRelations } from "../../games/set/payload";
+import { generatedExample, patternFromCode } from "../../games/set/patterns";
 import type { Move } from "../../stats";
 import { setPatternAnalyzer } from "./set";
 
-const allDifferent: SetRelations = {
-  number: "different",
-  shape: "different",
-  color: "different",
-  shading: "different",
-};
-
-const numberSame: SetRelations = {
-  number: "same",
-  shape: "different",
-  color: "different",
-  shading: "different",
-};
+function relations(code: string): SetRelations {
+  return patternFromCode(code)!;
+}
 
 function found(
   id: string,
@@ -34,28 +25,19 @@ function found(
   };
 }
 
-function claim(
-  relations: SetRelations,
-  overrides: Partial<SetMovePayload> = {},
-): SetMovePayload {
+function claim(code: string, overrides: Partial<SetMovePayload> = {}): SetMovePayload {
+  const example = generatedExample(patternFromCode(code)!)!;
   return {
     mode: "classic",
     kind: "claim",
-    board: [
-      [0, 0, 0, 0],
-      [1, 1, 1, 1],
-      [2, 2, 2, 2],
-    ],
+    board: [...example],
     boardSize: 12,
-    claim: [
-      [0, 0, 0, 0],
-      [1, 1, 1, 1],
-      [2, 2, 2, 2],
-    ],
-    relations,
+    claim: example,
+    relations: relations(code),
     hintsUsed: 0,
     timedFrom: "deal",
     msSinceLastSet: durationPlaceholder(overrides),
+    play: "classic",
     ...overrides,
   };
 }
@@ -79,87 +61,101 @@ function noSet(msSinceLastSet: number): SetMovePayload {
     hintsUsed: 1,
     timedFrom: "deal",
     msSinceLastSet,
+    play: "classic",
   };
 }
 
+function times(code: string, durations: number[], overrides: Partial<SetMovePayload> = {}): Move[] {
+  return durations.map((durationMs, index) =>
+    found(`${code}-${index}-${durationMs}`, durationMs, claim(code, { msSinceLastSet: durationMs, ...overrides })),
+  );
+}
+
 describe("set pattern analyzer", () => {
-  it("ranks attribute patterns by average time to find the Set", () => {
+  it("ranks types with enough finds, in ordinary language", () => {
     const report = setPatternAnalyzer.analyze({
       sessions: [],
       moves: [
-        found("easy-1", 600, claim(allDifferent, { msSinceLastSet: 600, timedFrom: "deal" })),
-        found("easy-2", 1000, claim(allDifferent, { msSinceLastSet: 4000, timedFrom: "set" })),
-        found("hard", 2400, claim(numberSame, { boardSize: 15, msSinceLastSet: 2400, mode: "junior" })),
+        ...times("DDDD", [600, 1000, 800]),
+        ...times("SDDD", [2400, 2400, 2400], { boardSize: 15, mode: "junior" }),
         found(
           "miss",
           50,
-          claim(
-            {
+          claim("SDDD", {
+            relations: {
               number: "same",
               shape: "mixed",
               color: "different",
               shading: "different",
             },
-            { hintsUsed: 0 },
-          ),
+          }),
           false,
         ),
         found("no-set", 300, noSet(900), true),
-        { ...found("other", 10, claim(allDifferent)), gameId: "parity" },
+        { ...found("other", 10, claim("DDDD")), gameId: "parity" },
       ],
     });
 
     expect(report?.metrics?.map((metric) => metric.label)).toEqual(["Easiest", "Hardest"]);
     expect(report?.metrics?.[0]).toMatchObject({
-      value: "Number different · Shape different · Color different · Shading different",
-      hint: "800 ms average · 2 sets",
+      value: "All four different",
+      hint: "800 ms average · 3 sets",
     });
     expect(report?.metrics?.[1]).toMatchObject({
-      value: "Number same · Shape different · Color different · Shading different",
-      hint: "2.4 s average · 1 set",
+      value: "Different shapes, different colors, different shading, same number",
+      hint: "2.4 s average · 3 sets",
     });
-    expect(report?.rows?.map((row) => row.detail)).toEqual(["2 sets · board 12", "1 set · board 15"]);
-    expect(report?.note).toMatch(/Misses and no-set calls/);
+    expect(report?.rows?.map((row) => row.label)).toEqual([
+      "All four different",
+      "Different shapes, different colors, different shading, same number",
+    ]);
+    expect(report?.note).toMatch(/how many traits differ/);
   });
 
-  it("uses durationMs, not the time since the previous Set", () => {
+  it("does not rank a type from one or two finds", () => {
     const report = setPatternAnalyzer.analyze({
       sessions: [],
-      moves: [found("one", 800, claim(allDifferent, { msSinceLastSet: 9000, timedFrom: "added" }))],
+      moves: [...times("DDDD", [800, 800]), ...times("SDDD", [2400])],
     });
-    expect(report?.metrics?.[0]).toMatchObject({
-      label: "Only type",
-      hint: "800 ms average · 1 set",
-    });
+    expect(report?.metrics?.[0]).toMatchObject({ label: "Ranked", value: "None yet" });
+    expect(report?.rows).toEqual([]);
+    expect(report?.note).toMatch(/at least 3 finds/);
   });
 
-  it("counts hints on the row and reads board length from the card list", () => {
-    const board = [
-      [0, 0, 0, 0],
-      [1, 0, 1, 0],
-      [2, 0, 2, 0],
-    ] as SetMovePayload["board"];
+  it("leaves practice drills out of the classic average", () => {
     const report = setPatternAnalyzer.analyze({
       sessions: [],
       moves: [
-        found(
-          "hinted",
-          1500,
-          claim(numberSame, { hintsUsed: 2, board, boardSize: 0, timedFrom: "set", msSinceLastSet: 1500 }),
-        ),
-        found("plain", 500, claim(numberSame, { boardSize: 12, msSinceLastSet: 500 })),
+        ...times("DDDD", [4000, 4000, 4000]),
+        ...times("SDDD", [1000, 1000, 1000], { play: "practice", drill: "SDDD" }),
       ],
     });
-    expect(report?.rows?.[0]?.detail).toBe("2 sets · boards 3–12 · 2 hints");
-    expect(report?.metrics?.[0]?.hint).toBe("1.0 s average · 2 sets");
+    expect(report?.metrics?.[0]).toMatchObject({
+      label: "Only type",
+      value: "All four different",
+      hint: "4.0 s average · 3 sets",
+    });
+    expect(report?.rows).toHaveLength(1);
   });
 
-  it("renders nothing without a found Set", () => {
+  it("counts hints on the row", () => {
+    const report = setPatternAnalyzer.analyze({
+      sessions: [],
+      moves: [
+        ...times("SDDD", [1500], { hintsUsed: 2 }),
+        ...times("SDDD", [500, 500]),
+      ],
+    });
+    expect(report?.rows?.[0]?.detail).toBe("3 sets · 2 hints");
+    expect(report?.metrics?.[0]?.hint).toBe("833 ms average · 3 sets");
+  });
+
+  it("renders nothing without a found set", () => {
     expect(setPatternAnalyzer.analyze({ sessions: [], moves: [] })).toBeNull();
     expect(
       setPatternAnalyzer.analyze({
         sessions: [],
-        moves: [found("miss", 100, claim(allDifferent), false)],
+        moves: [found("miss", 100, claim("DDDD"), false)],
       }),
     ).toBeNull();
     expect(
@@ -175,11 +171,18 @@ describe("set pattern analyzer", () => {
           found(
             "mixed",
             100,
-            claim({
-              number: "same",
-              shape: "mixed",
-              color: "different",
-              shading: "different",
+            claim("DDDD", {
+              relations: {
+                number: "same",
+                shape: "mixed",
+                color: "different",
+                shading: "different",
+              },
+              claim: [
+                [0, 0, 0, 0],
+                [0, 1, 0, 0],
+                [1, 2, 0, 0],
+              ],
             }),
             true,
           ),
@@ -217,10 +220,7 @@ describe("set pattern analyzer", () => {
   it("treats equal averages as one pace", () => {
     const report = setPatternAnalyzer.analyze({
       sessions: [],
-      moves: [
-        found("a", 1000, claim(allDifferent, { msSinceLastSet: 1000 })),
-        found("b", 1000, claim(numberSame, { msSinceLastSet: 1000 })),
-      ],
+      moves: [...times("DDDD", [1000, 1000, 1000]), ...times("SDDD", [1000, 1000, 1000])],
     });
     expect(report?.metrics?.[0]).toMatchObject({ label: "Types", hint: "Same average time" });
   });

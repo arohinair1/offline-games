@@ -6,7 +6,10 @@ import { SetIcon } from "./SetIcon";
 export const setGame = {
   id: setGameId,
   name: "Set",
-  description: "Find a set of three. Classic deck, or a shorter junior game.",
+  description: "Find a set of three. Classic deck, junior, or a drill on one type.",
   icon: SetIcon,
   component: lazy(() => import("./SetGame")),
+  stats: {
+    view: lazy(() => import("./SetStats")),
+  },
 } satisfies GameModule;

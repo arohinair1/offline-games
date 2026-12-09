@@ -1,8 +1,8 @@
 import { useId } from "react";
 import type { SetCard as Card } from "./payload";
 
-const COLORS = ["#c4272f", "#157a40", "#6436b0"] as const;
-const PAPER = "#f4efe4";
+const COLORS = ["var(--set-red)", "var(--set-green)", "var(--set-purple)"] as const;
+const PAPER = "var(--set-paper)";
 /** Vertical S, same box as the diamond and oval. Original curve, not the commercial squiggle. */
 const SQUIGGLE = "M0,-12 C-11,-10.5 -11,-3.2 0,0 C11,3.2 11,10.5 0,12";
 

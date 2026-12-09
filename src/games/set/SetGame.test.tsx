@@ -3,14 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { AppRoutes } from "../../App";
-import { isGameMove, listMoves, listSessions } from "../../stats";
-import {
-  cardKey,
-  cardKeyCap,
-  findSetIndexes,
-  hasSet,
-  isSet,
-} from "./logic";
+import { isGameMove, listMoves, listSessions, nowEpochMs, recordMove, startSession } from "../../stats";
+import { buildMovePayload, cardKey, cardKeyCap, findSetIndexes, hasSet, isSet } from "./logic";
+import { patternCode, patternOf } from "./patterns";
 import type { SetCard } from "./payload";
 
 function renderAt(path: string) {
@@ -166,6 +161,91 @@ describe("Set", () => {
       const sessions = await listSessions({ gameId: "set" });
       expect(sessions[0]?.meta).toMatchObject({ mode: "junior", deckSize: 27, dealSize: 9 });
     });
+  });
+
+  it("deals a practice board of one type and logs the find as practice", async () => {
+    const user = userEvent.setup();
+    renderAt("/play/set?practice=SDDS");
+
+    expect(
+      await screen.findByText("Different shapes, different colors, same number, same shading"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("set-board")).toHaveAttribute("data-cols", "3");
+    const cards = readBoard();
+    expect(cards).toHaveLength(9);
+    const sets = findSetIndexes(cards);
+    expect(sets.length).toBeGreaterThan(0);
+    for (const indexes of sets) {
+      const claim = indexes.map((index) => cards[index]!) as [SetCard, SetCard, SetCard];
+      expect(patternCode(patternOf(claim)!)).toBe("SDDS");
+    }
+
+    for (const index of sets[0]!) await clickCard(user, cards[index]!);
+    await waitFor(async () => {
+      const moves = await listMoves({ gameId: "set" });
+      const claim = moves.find((move) => isGameMove(move, "set") && move.correct === true);
+      expect(claim && isGameMove(claim, "set") ? claim.payload.play : null).toBe("practice");
+      if (!claim || !isGameMove(claim, "set")) return;
+      expect(claim.payload.drill).toBe("SDDS");
+      expect(claim.payload.mode).toBe("classic");
+    });
+    const sessions = await listSessions({ gameId: "set" });
+    expect(sessions.some((session) => session.meta && typeof session.meta === "object")).toBe(true);
+    expect(sessions[0]?.meta).toMatchObject({ play: "practice", drill: "SDDS" });
+  });
+
+  it("drills the slowest type that has enough classic finds", async () => {
+    const sitting = await startSession({
+      gameId: "set",
+      meta: { mode: "classic", deckSize: 81, dealSize: 12, play: "classic" },
+    });
+    for (const [code, durationMs] of [
+      ["DDDD", 2000],
+      ["DDDD", 2200],
+      ["DDDD", 1800],
+      ["DSSS", 9000],
+      ["DSSS", 8800],
+      ["DSSS", 9400],
+    ] as const) {
+      const cards: [SetCard, SetCard, SetCard] =
+        code === "DDDD"
+          ? [
+              [0, 0, 0, 0],
+              [1, 1, 1, 1],
+              [2, 2, 2, 2],
+            ]
+          : [
+              [0, 1, 2, 0],
+              [1, 1, 2, 0],
+              [2, 1, 2, 0],
+            ];
+      await recordMove({
+        sessionId: sitting.id,
+        gameId: "set",
+        at: nowEpochMs(),
+        durationMs,
+        correct: true,
+        payload: buildMovePayload({
+          mode: "classic",
+          board: cards,
+          claim: cards,
+          hintsUsed: 0,
+          timedFrom: "deal",
+          msSinceLastSet: durationMs,
+          play: "classic",
+        }),
+      });
+    }
+
+    renderAt("/play/set?practice=weakest");
+    expect(
+      await screen.findByText("Different numbers, same shape, same color, same shading"),
+    ).toBeInTheDocument();
+    const cards = readBoard();
+    for (const indexes of findSetIndexes(cards)) {
+      const claim = indexes.map((index) => cards[index]!) as [SetCard, SetCard, SetCard];
+      expect(patternCode(patternOf(claim)!)).toBe("DSSS");
+    }
   });
 });
 

@@ -58,6 +58,11 @@ export type SetRelations = Record<SetAttribute, SetAttributeRelation>;
  *
  * Session `meta` for this game is `SetSessionMeta`.
  *
+ * `play` tags a normal deal (`"classic"`, including junior) versus a type
+ * drill (`"practice"`). Moves logged before practice mode omit it; readers
+ * treat a missing tag as classic. `drill` is the four-letter type code when
+ * `play` is `"practice"`.
+ *
  * @example A found Set, all four attributes named
  * ```json
  * {
@@ -134,7 +139,21 @@ export interface SetMovePayload {
    * opening deal when none has been found. Does not reset when the board grows.
    */
   msSinceLastSet: number;
+  /**
+   * `classic` is a normal deal, including junior. `practice` is a drill on one
+   * type of set. Omitted on moves logged before practice mode; those count as
+   * classic so a drill does not rewrite old results.
+   */
+  play?: SetPlay;
+  /**
+   * When `play` is `practice`, the type being drilled: four letters, `D` for
+   * different and `S` for same, in number, shape, color, shading order.
+   */
+  drill?: string;
 }
+
+/** A normal deal, or a drill that builds boards around one type of set. */
+export type SetPlay = "classic" | "practice";
 
 /**
  * Session `meta` written when a deal starts.
@@ -144,6 +163,13 @@ export interface SetSessionMeta {
   mode: SetMode;
   deckSize: number;
   dealSize: number;
+  /**
+   * `classic` is a normal deal (classic or junior). `practice` is a type drill.
+   * Omitted on sessions logged before practice mode; those are classic.
+   */
+  play?: SetPlay;
+  /** When `play` is `practice`, the four-letter type code. See `SetMovePayload.drill`. */
+  drill?: string;
 }
 
 declare module "#aloft/stats-payloads" {

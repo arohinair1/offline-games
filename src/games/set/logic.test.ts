@@ -24,6 +24,7 @@ import {
   thirdValue,
   type Table,
 } from "./logic";
+import { patternCode, patternOf } from "./patterns";
 import type { SetCard } from "./payload";
 
 const same: SetCard = [1, 2, 0, 1];
@@ -37,8 +38,19 @@ function sortedKeys(cards: readonly SetCard[]): string[] {
   return cards.map(cardKey).sort();
 }
 
+/** The rule, written out separately from `isSet`: each attribute is all same or all different. */
+function definesSet(cards: readonly [SetCard, SetCard, SetCard]): boolean {
+  for (let index = 0; index < 4; index++) {
+    const values = [cards[0][index], cards[1][index], cards[2][index]];
+    const allSame = values[0] === values[1] && values[1] === values[2];
+    const allDifferent = new Set(values).size === 3;
+    if (!allSame && !allDifferent) return false;
+  }
+  return true;
+}
+
 describe("set validity", () => {
-  it("accepts three cards that are all the same on every attribute", () => {
+  it("follows the attribute rule for three identical cards, which the deck cannot deal", () => {
     expect(isSet([same, same, same])).toBe(true);
     expect(attributeRelations([same, same, same])).toEqual({
       number: "same",
@@ -46,6 +58,7 @@ describe("set validity", () => {
       color: "same",
       shading: "same",
     });
+    expect(fullDeck("classic").filter((card) => cardKey(card) === cardKey(same))).toHaveLength(1);
   });
 
   it("accepts all-different on every attribute, in any order", () => {
@@ -93,6 +106,57 @@ describe("set validity", () => {
     expect(isSet([allDifferent[0], allDifferent[1]])).toBe(false);
     expect(isSet([])).toBe(false);
     expect(isSet([[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 3]])).toBe(false);
+  });
+
+  it("matches the attribute definition on every triple, with 1080 sets in the deck", () => {
+    const deck = fullDeck("classic");
+    const seen = new Set(deck.map(cardKey));
+    expect(seen.size).toBe(81);
+    const byType = new Map<string, number>();
+    let sets = 0;
+    let triples = 0;
+    for (let i = 0; i < deck.length; i++) {
+      for (let j = i + 1; j < deck.length; j++) {
+        for (let k = j + 1; k < deck.length; k++) {
+          const triple = [deck[i]!, deck[j]!, deck[k]!] as [SetCard, SetCard, SetCard];
+          const defined = definesSet(triple);
+          expect(isSet(triple)).toBe(defined);
+          triples += 1;
+          if (!defined) continue;
+          sets += 1;
+          const code = patternCode(patternOf(triple)!);
+          byType.set(code, (byType.get(code) ?? 0) + 1);
+          expect(code).not.toBe("SSSS");
+        }
+      }
+    }
+    expect(triples).toBe(85320);
+    expect(sets).toBe(1080);
+    expect(byType.size).toBe(15);
+    expect(byType.get("DDDD")).toBe(216);
+    expect(byType.get("DSSS")).toBe(27);
+    expect(byType.get("SDDS")).toBe(54);
+    expect(byType.get("SDDD")).toBe(108);
+    expect([...byType.values()].reduce((sum, count) => sum + count, 0)).toBe(1080);
+
+    const junior = fullDeck("junior");
+    expect(junior).toHaveLength(27);
+    let juniorSets = 0;
+    for (let i = 0; i < junior.length; i++) {
+      for (let j = i + 1; j < junior.length; j++) {
+        const third = completeCard(junior[i]!, junior[j]!);
+        expect(cardKey(third)).not.toBe(cardKey(junior[i]!));
+        expect(junior.map(cardKey)).toContain(cardKey(third));
+        expect(isSet([junior[i]!, junior[j]!, third])).toBe(definesSet([junior[i]!, junior[j]!, third]));
+        for (let k = j + 1; k < junior.length; k++) {
+          const triple = [junior[i]!, junior[j]!, junior[k]!] as [SetCard, SetCard, SetCard];
+          if (!isSet(triple)) continue;
+          juniorSets += 1;
+          expect(patternOf(triple)?.shading).toBe("same");
+        }
+      }
+    }
+    expect(juniorSets).toBe(117);
   });
 
   it("completes every pair with the unique third card", () => {
@@ -218,19 +282,38 @@ describe("table rules", () => {
       let table = openTable(mode, () => 0.37);
       const opening = [...table.board, ...table.deck].map(cardKey);
       const rules = SET_MODES[mode];
+      const removed: string[] = [];
       let steps = 0;
       while (!isDealOver(table)) {
         const set = findSetIndexes(table.board)[0];
-        table = set ? playSet(table, set, rules.dealSize) : dealMore(table, rules.addCount);
+        if (set) {
+          expect(isSet(set.map((index) => table.board[index]!))).toBe(true);
+          removed.push(...set.map((index) => cardKey(table.board[index]!)));
+          const beforeBoard = table.board.length;
+          const beforeDeck = table.deck.length;
+          table = playSet(table, set, rules.dealSize);
+          const kept = beforeBoard - 3;
+          const draw = Math.min(beforeDeck, Math.max(0, rules.dealSize - kept));
+          expect(table.board).toHaveLength(kept + draw);
+          expect(table.deck).toHaveLength(beforeDeck - draw);
+        } else {
+          const deckBefore = table.deck.length;
+          const boardBefore = table.board.length;
+          expect(hasSet(table.board)).toBe(false);
+          expect(deckBefore).toBeGreaterThan(0);
+          table = dealMore(table, rules.addCount);
+          const added = Math.min(rules.addCount, deckBefore);
+          expect(table.board).toHaveLength(boardBefore + added);
+          expect(table.deck).toHaveLength(deckBefore - added);
+        }
         steps += 1;
         expect(steps).toBeLessThan(80);
       }
       expect(table.deck).toEqual([]);
       expect(hasSet(table.board)).toBe(false);
       expect((rules.deckSize - table.board.length) % 3).toBe(0);
-      const left = table.board.map(cardKey);
-      expect(new Set(left).size).toBe(left.length);
-      for (const key of left) expect(opening).toContain(key);
+      const accounted = [...removed, ...table.board.map(cardKey)].sort();
+      expect(accounted).toEqual([...opening].sort());
     }
   });
 
@@ -300,6 +383,7 @@ describe("labels, keys, and the logged payload", () => {
       hintsUsed: 2,
       timedFrom: "set",
       msSinceLastSet: 1800,
+      play: "classic",
     });
     expect(claim.board[0]).not.toBe(board[0]);
 
@@ -317,6 +401,21 @@ describe("labels, keys, and the logged payload", () => {
     expect(none.hintsUsed).toBe(0);
     expect(none.msSinceLastSet).toBe(0);
     expect(none.boardSize).toBe(board.length);
+    expect(none.play).toBe("classic");
+    expect(none.drill).toBeUndefined();
     expect(JSON.parse(JSON.stringify(none))).toEqual(none);
+
+    const practice = buildMovePayload({
+      mode: "classic",
+      board,
+      claim: board,
+      hintsUsed: 0,
+      timedFrom: "deal",
+      msSinceLastSet: 1000,
+      play: "practice",
+      drill: "sdds",
+    });
+    expect(practice.play).toBe("practice");
+    expect(practice.drill).toBe("SDDS");
   });
 });

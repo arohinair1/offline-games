@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { nowEpochMs, useGameSession } from "../../stats";
 import type { GamePlayProps } from "../types";
+import SetPractice from "./SetPractice";
 import {
   SET_MODES,
   buildMovePayload,
@@ -37,6 +39,8 @@ interface Flash {
 }
 
 export default function SetGame({ onExit }: GamePlayProps) {
+  const [params, setParams] = useSearchParams();
+  const practice = params.get("practice");
   const [run, setRun] = useState(0);
   const [mode, setMode] = useState<SetMode | null>(null);
   const [marks, setMarks] = useState(true);
@@ -52,8 +56,28 @@ export default function SetGame({ onExit }: GamePlayProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  if (practice) {
+    return (
+      <SetPractice
+        key={practice}
+        request={practice}
+        marks={marks}
+        onMarks={() => setMarks((value) => !value)}
+        onExit={onExit}
+        onMenu={() => setParams({}, { replace: true })}
+      />
+    );
+  }
+
   if (mode == null) {
-    return <SetMenu marks={marks} onMarks={setMarks} onStart={setMode} />;
+    return (
+      <SetMenu
+        marks={marks}
+        onMarks={setMarks}
+        onStart={setMode}
+        onPractice={() => setParams({ practice: "weakest" }, { replace: true })}
+      />
+    );
   }
 
   return (
@@ -73,22 +97,29 @@ function SetMenu({
   marks,
   onMarks,
   onStart,
+  onPractice,
 }: {
   marks: boolean;
   onMarks: (marks: boolean) => void;
   onStart: (mode: SetMode) => void;
+  onPractice: () => void;
 }) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
+      if (key === "p") {
+        event.preventDefault();
+        onPractice();
+        return;
+      }
       if (key !== "c" && key !== "j") return;
       event.preventDefault();
       onStart(key === "c" ? "classic" : "junior");
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onStart]);
+  }, [onPractice, onStart]);
 
   return (
     <section className={styles.root} aria-label="Choose a Set game">
@@ -124,6 +155,15 @@ function SetMenu({
             </span>
           </span>
           <span className={styles.modeCopy}>Solid shapes only. Nine cards, a shorter deck.</span>
+        </button>
+        <button type="button" className={styles.mode} onClick={onPractice} aria-keyshortcuts="P">
+          <span className={styles.modeHead}>
+            <span className={styles.modeName}>Practice</span>
+            <span className={styles.key} aria-hidden="true">
+              P
+            </span>
+          </span>
+          <span className={styles.modeCopy}>Ten sets of the type that has been slowest.</span>
         </button>
       </div>
       <label className={styles.marks}>
@@ -163,7 +203,7 @@ function SetTable({
   const rules = SET_MODES[mode];
   const { begin, endSession, recordMove } = useGameSession(
     setGameId,
-    { mode: rules.mode, deckSize: rules.deckSize, dealSize: rules.dealSize },
+    { mode: rules.mode, deckSize: rules.deckSize, dealSize: rules.dealSize, play: "classic" },
     { autostart: false },
   );
   const [table, setTable] = useState(() => openTable(mode));
@@ -280,6 +320,7 @@ function SetTable({
             hintsUsed: hintsRef.current,
             timedFrom: timing.timedFrom,
             msSinceLastSet: timing.msSinceLastSet,
+            play: "classic",
           }),
         });
       } catch (caught) {
@@ -357,6 +398,7 @@ function SetTable({
           hintsUsed: hintsRef.current,
           timedFrom: timing.timedFrom,
           msSinceLastSet: timing.msSinceLastSet,
+          play: "classic",
         }),
       });
     } catch (caught) {

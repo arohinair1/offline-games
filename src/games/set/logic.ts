@@ -5,6 +5,7 @@ import {
   type SetCard,
   type SetMode,
   type SetMovePayload,
+  type SetPlay,
   type SetRelations,
   type SetTimedFrom,
 } from "./payload";
@@ -260,6 +261,9 @@ export function buildMovePayload(input: {
   hintsUsed: number;
   timedFrom: SetTimedFrom;
   msSinceLastSet: number;
+  play?: SetPlay;
+  /** Four-letter type code. Stored only when `play` is `practice`. */
+  drill?: string;
 }): SetMovePayload {
   const claim =
     input.claim == null
@@ -267,7 +271,8 @@ export function buildMovePayload(input: {
       : (input.claim.map(cloneCard) as [SetCard, SetCard, SetCard]);
   const relations =
     claim && claim.length === 3 ? attributeRelations([claim[0], claim[1], claim[2]]) : null;
-  return {
+  const play: SetPlay = input.play === "practice" ? "practice" : "classic";
+  const payload: SetMovePayload = {
     mode: input.mode,
     kind: claim ? "claim" : "no-set",
     board: input.board.map(cloneCard),
@@ -277,7 +282,17 @@ export function buildMovePayload(input: {
     hintsUsed: finiteCount(input.hintsUsed),
     timedFrom: input.timedFrom,
     msSinceLastSet: finiteCount(input.msSinceLastSet),
+    play,
   };
+  const drill = normalizeDrill(input.drill);
+  if (play === "practice" && drill) payload.drill = drill;
+  return payload;
+}
+
+function normalizeDrill(value: string | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.toUpperCase();
+  return /^[DS]{4}$/.test(code) ? code : null;
 }
 
 function cloneCard(card: SetCard): SetCard {
