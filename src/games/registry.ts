@@ -1,6 +1,7 @@
 import type { GameModule } from "./types";
 import { parityGame } from "./parity";
 import { zetamacGame } from "./zetamac";
+import { setGame } from "./set";
 
 /**
  * Games on the home screen, in display order.
@@ -9,7 +10,11 @@ import { zetamacGame } from "./zetamac";
  * array. Do not reorder or edit existing lines — parallel game PRs should
  * touch only their own folder and this tail.
  */
-export const gameRegistry: readonly GameModule[] = Object.freeze([parityGame, zetamacGame]);
+export const gameRegistry: readonly GameModule[] = Object.freeze([
+  parityGame,
+  zetamacGame,
+  setGame,
+]);
 
 const GAME_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const seen = new Set<string>();
