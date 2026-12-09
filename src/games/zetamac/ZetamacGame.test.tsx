@@ -1,0 +1,157 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+import { isGameMove, listMoves, listSessions } from "../../stats";
+import ZetamacGame from "./ZetamacGame";
+import { SETTINGS_KEY } from "./logic";
+
+function rejectedDigit(expected: number): string {
+  const target = String(expected);
+  for (const digit of "0123456789") {
+    if (!target.startsWith(digit)) return digit;
+  }
+  return "0";
+}
+
+async function setBound(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+  value: string,
+) {
+  const field = screen.getByRole("textbox", { name });
+  await user.clear(field);
+  await user.type(field, value);
+}
+
+describe("Zetamac sprint", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("shows the default sprint and keeps edits on this device", async () => {
+    const user = userEvent.setup();
+    const view = render(<ZetamacGame onExit={() => {}} />);
+
+    expect(screen.getByRole("textbox", { name: "Seconds" })).toHaveValue("120");
+    expect(screen.getByRole("button", { name: /Addition/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /2 min/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("textbox", { name: "Addition left minimum" })).toHaveValue("2");
+    expect(screen.getByRole("textbox", { name: "Multiplication left maximum" })).toHaveValue("12");
+
+    await user.click(screen.getByRole("button", { name: "30s" }));
+    view.unmount();
+    render(<ZetamacGame onExit={() => {}} />);
+    expect(screen.getByRole("textbox", { name: "Seconds" })).toHaveValue("30");
+    expect(localStorage.getItem(SETTINGS_KEY)).toContain("30");
+  });
+
+  it("deals inside the ranges from settings", async () => {
+    const user = userEvent.setup();
+    render(<ZetamacGame onExit={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /Subtraction/ }));
+    await user.click(screen.getByRole("button", { name: /Multiplication/ }));
+    await user.click(screen.getByRole("button", { name: /Division/ }));
+    await setBound(user, "Addition left minimum", "10");
+    await setBound(user, "Addition left maximum", "20");
+    await setBound(user, "Addition right minimum", "10");
+    await setBound(user, "Addition right maximum", "20");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    for (let solved = 0; solved < 4; solved += 1) {
+      const problem = screen.getByTestId("zetamac-problem");
+      const a = Number(problem.getAttribute("data-a"));
+      const b = Number(problem.getAttribute("data-b"));
+      const expected = Number(problem.getAttribute("data-expected"));
+      expect(problem).toHaveAttribute("data-op", "add");
+      expect(a).toBeGreaterThanOrEqual(10);
+      expect(a).toBeLessThanOrEqual(20);
+      expect(b).toBeGreaterThanOrEqual(10);
+      expect(b).toBeLessThanOrEqual(20);
+      expect(expected).toBe(a + b);
+      await user.type(screen.getByRole("textbox", { name: "Answer" }), String(expected));
+      await waitFor(() => {
+        expect(screen.getByTestId("zetamac-score")).toHaveTextContent(String(solved + 1));
+      });
+    }
+  });
+
+  it("logs a mistype and advances as soon as the answer is typed", async () => {
+    const user = userEvent.setup();
+    render(<ZetamacGame onExit={() => {}} />);
+    await setBound(user, "Seconds", "45");
+    await user.click(screen.getByRole("button", { name: /Subtraction/ }));
+    await user.click(screen.getByRole("button", { name: /Multiplication/ }));
+    await user.click(screen.getByRole("button", { name: /Division/ }));
+    await setBound(user, "Addition left minimum", "10");
+    await setBound(user, "Addition left maximum", "20");
+    await setBound(user, "Addition right minimum", "10");
+    await setBound(user, "Addition right maximum", "20");
+    await user.click(screen.getByTestId("zetamac-start"));
+
+    const problem = screen.getByTestId("zetamac-problem");
+    const expected = Number(problem.getAttribute("data-expected"));
+    const a = Number(problem.getAttribute("data-a"));
+    const b = Number(problem.getAttribute("data-b"));
+    const input = screen.getByRole("textbox", { name: "Answer" });
+    expect(input).toHaveAttribute("inputmode", "numeric");
+
+    const first = String(expected)[0] ?? "";
+    await user.type(input, first);
+    await user.keyboard("{Enter}");
+    expect(input).toHaveValue(first);
+    expect(screen.getByTestId("zetamac-score")).toHaveTextContent("0");
+    expect(problem).toHaveAttribute("data-expected", String(expected));
+    await user.keyboard("{Backspace}");
+    expect(input).toHaveValue("");
+
+    const miss = rejectedDigit(expected);
+    await user.type(input, miss);
+    expect(input).toHaveValue("");
+    expect(screen.getByTestId("zetamac-score")).toHaveTextContent("0");
+
+    await user.type(input, String(expected));
+    await waitFor(async () => {
+      const found = await listMoves({ gameId: "zetamac", order: "asc" });
+      expect(found).toHaveLength(2);
+    });
+    expect(screen.getByTestId("zetamac-score")).toHaveTextContent("1");
+
+    const moves = await listMoves({ gameId: "zetamac", order: "asc" });
+    expect(moves.map((move) => move.correct)).toEqual([false, true]);
+    const [wrong, right] = moves;
+    expect(wrong && isGameMove(wrong, "zetamac")).toBe(true);
+    expect(right && isGameMove(right, "zetamac")).toBe(true);
+    if (!wrong || !right || !isGameMove(wrong, "zetamac") || !isGameMove(right, "zetamac")) {
+      throw new Error("missing zetamac moves");
+    }
+    expect(wrong.payload).toMatchObject({
+      op: "add",
+      a,
+      b,
+      answer: Number(miss),
+      expected,
+    });
+    expect(wrong.durationMs).toBeGreaterThanOrEqual(0);
+    expect(right.payload).toMatchObject({
+      op: "add",
+      a,
+      b,
+      answer: expected,
+      expected,
+    });
+    expect(right.payload.answer).toBe(right.payload.expected);
+    expect(right.payload.settings.seconds).toBe(45);
+    expect(right.payload.settings.operations).toEqual(["add"]);
+    expect(right.payload.settings.ranges.addition).toEqual({
+      left: { min: 10, max: 20 },
+      right: { min: 10, max: 20 },
+    });
+    expect(right.durationMs).toBeGreaterThanOrEqual(wrong.durationMs);
+
+    const [session] = await listSessions({ gameId: "zetamac" });
+    expect(session?.meta).toMatchObject({
+      seconds: 45,
+      operations: ["add"],
+    });
+  });
+});
