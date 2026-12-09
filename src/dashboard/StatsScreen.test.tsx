@@ -283,12 +283,9 @@ describe("stats dashboard", () => {
     expect(screen.getAllByText(/All four different/).length).toBeGreaterThan(0);
 
     expect(screen.getByRole("heading", { name: "Zetamac" })).toBeInTheDocument();
-    expect(screen.getByText("Fastest fact")).toBeInTheDocument();
-    expect(screen.getByText("3 + 4")).toBeInTheDocument();
-    expect(screen.getByText("Slowest fact")).toBeInTheDocument();
-    expect(screen.getByText("8 × 9")).toBeInTheDocument();
-    expect(screen.getByText("Fastest operation")).toBeInTheDocument();
-    expect(screen.getByText("Slowest operation")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Skills" })).toBeInTheDocument();
+    expect(screen.getByText(/fewer than 8 times/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Pick a skill to drill" })).toBeInTheDocument();
   });
 
   it("renders no game analysis when the log is empty, and none for games with no moves", async () => {
@@ -340,9 +337,11 @@ describe("stats dashboard", () => {
     expect(await screen.findByText(/aloft-stats.json: 1 session, 1 move/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Merge into this device" }));
     expect(await screen.findByText("Merged 1 session and 1 move.")).toBeInTheDocument();
-    expect(await screen.findByText("6 + 6")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Totals" })).toHaveTextContent("5");
+    });
     expect(screen.getByRole("heading", { name: "Parity" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Totals" })).toHaveTextContent("5");
+    expect(screen.getByRole("heading", { name: "Skills" })).toBeInTheDocument();
   });
 
   it("replaces the device log only after a second confirmation", async () => {
@@ -371,7 +370,8 @@ describe("stats dashboard", () => {
     await waitFor(() => {
       expect(screen.queryByRole("heading", { name: "Parity" })).not.toBeInTheDocument();
     });
-    expect(screen.getByText("3 × 5")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Skills" })).toBeInTheDocument();
+    expect(screen.getByText(/fewer than 8 times/)).toBeInTheDocument();
   });
 
   it("rejects a file that is not a backup", async () => {

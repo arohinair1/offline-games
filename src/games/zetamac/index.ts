@@ -6,7 +6,10 @@ import { zetamacGameId } from "./payload";
 export const zetamacGame = {
   id: zetamacGameId,
   name: "Zetamac",
-  description: "Two minutes of arithmetic. It advances when the answer is right.",
+  description: "A timed sprint, or a drill on one skill. It advances when the answer is right.",
   icon: ZetamacIcon,
   component: lazy(() => import("./ZetamacGame")),
+  stats: {
+    view: lazy(() => import("./ZetamacStats")),
+  },
 } satisfies GameModule;

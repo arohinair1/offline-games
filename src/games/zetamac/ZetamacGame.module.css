@@ -59,7 +59,7 @@
   flex: 1 1 4.5rem;
   min-height: 2.75rem;
   padding: 0.4rem 0.7rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-weight: 600;
 }
 
@@ -70,9 +70,9 @@
 }
 
 .presetOn {
-  border: 1px solid var(--amber);
-  background: var(--amber);
-  color: var(--amber-ink);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .secondsRow {
@@ -86,7 +86,7 @@
 .secondsInput,
 .bound {
   min-height: 2.75rem;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--bg);
   text-align: center;
@@ -114,7 +114,7 @@
   gap: 0.05rem;
   min-height: 3.25rem;
   padding: 0.45rem 0.75rem;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   text-align: left;
   font-weight: 600;
 }
@@ -126,8 +126,8 @@
 }
 
 .opOn {
-  border: 1px solid var(--amber);
-  background: rgba(232, 165, 75, 0.14);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
   color: var(--ink);
 }
 
@@ -140,7 +140,7 @@
 }
 
 .opOn .flag {
-  color: var(--amber-2);
+  color: var(--accent-2);
 }
 
 .ranges {
@@ -200,14 +200,14 @@
 .secondary {
   min-height: 3rem;
   padding: 0.65rem 1.1rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-weight: 600;
 }
 
 .primary {
   border: 0;
-  background: var(--amber);
-  color: var(--amber-ink);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .primary:disabled {
@@ -221,6 +221,49 @@
   color: var(--ink);
 }
 
+.skillLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.skillSelect {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.drillSkill {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.faster {
+  margin: 0;
+  text-align: center;
+  color: var(--good);
+  font-weight: 600;
+}
+
+.slower {
+  margin: 0;
+  text-align: center;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.same {
+  margin: 0;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
 .primary:focus-visible,
 .secondary:focus-visible,
 .preset:focus-visible,
@@ -228,8 +271,9 @@
 .op:focus-visible,
 .opOn:focus-visible,
 .secondsInput:focus-visible,
-.bound:focus-visible {
-  outline: 3px solid var(--amber);
+.bound:focus-visible,
+.skillSelect:focus-visible {
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -251,7 +295,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
-  color: var(--amber);
+  color: var(--accent);
 }
 
 .solved {
@@ -296,7 +340,7 @@
 .symbol {
   display: inline-block;
   margin-inline: 0.28em;
-  color: var(--amber-2);
+  color: var(--accent-2);
 }
 
 .answerBlock {
@@ -319,26 +363,26 @@
   min-height: 3.5rem;
   padding: 0.4rem 0.8rem;
   box-sizing: border-box;
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   border: 2px solid var(--line);
   background: var(--bg-2);
   text-align: center;
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
-  caret-color: var(--amber);
+  caret-color: var(--accent);
   touch-action: manipulation;
   scroll-margin-bottom: 45vh;
 }
 
 .answer:focus {
   outline: none;
-  border-color: var(--amber);
-  box-shadow: 0 0 0 3px rgba(232, 165, 75, 0.45);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 42%, transparent);
 }
 
 .answerBad {
   border-color: var(--bad);
-  background: rgba(229, 137, 116, 0.14);
+  background: var(--bad-soft);
 }
 
 .keys {
@@ -428,7 +472,7 @@
 .slowTime {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  color: var(--amber-2);
+  color: var(--accent-2);
 }
 
 .slowMeta {

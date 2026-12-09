@@ -1,24 +1,30 @@
 import { defaultSettings } from "../../games/zetamac/logic";
 import type {
   RangeBound,
-  ZetamacMovePayload,
   ZetamacOp,
   ZetamacSettings,
 } from "../../games/zetamac/payload";
-import type { GameStatsAnalyzer, GameStatsReport } from "../../games/types";
+import {
+  MIN_SKILL_SAMPLES,
+  skillTrend,
+  sprintSkillRollup,
+  type SkillRollup,
+} from "../../games/zetamac/skills";
+import { playModeOf, SKILL_CATEGORIES } from "../../games/zetamac/taxonomy";
+import type { GameStatsAnalyzer, GameStatsReport, GameStatsRow } from "../../games/types";
 import type { Move, Session } from "../../stats";
-import { countPhrase, formatDuration, mean, meansDiffer, rankByMean } from "../format";
+import { countPhrase, formatDuration, formatPercent } from "../format";
 
 /**
- * Fastest and slowest arithmetic facts and operations.
+ * Skill-level arithmetic, derived from each logged problem (`op`, `a`, `b`).
  *
- * `correct: true` is a finished fact: group by `op` + `a` + `b` for facts,
- * and by `op` for operations. Addition and multiplication ignore operand
- * order, so 8 × 9 and 9 × 8 are one fact. `correct: false` is a rejected
- * entry and is left out. `correct: null` is not a Zetamac move.
+ * A problem can match several skills, so one solve counts in each of them.
+ * Speed is the mean `durationMs` of correct sprint answers. Error rate counts
+ * rejected entries (`correct: false`) as well as solves. Drill rows are left
+ * out of those averages and shown on their own earlier → later line.
  *
- * Time is `durationMs`, from the problem appearing to the correct answer.
- * Sprint settings on the session `meta` or `payload.settings` are noted.
+ * A skill needs `MIN_SKILL_SAMPLES` sprint tries before it is ranked, and that
+ * many correct answers before its speed is trusted.
  */
 
 const OP_LABEL: Record<ZetamacOp, string> = {
@@ -28,152 +34,134 @@ const OP_LABEL: Record<ZetamacOp, string> = {
   div: "Division",
 };
 
-const OP_SYMBOL: Record<ZetamacOp, string> = {
-  add: "+",
-  sub: "−",
-  mul: "×",
-  div: "÷",
-};
-
-interface Fact {
-  op: ZetamacOp;
-  a: number;
-  b: number;
-}
-
-interface Bucket {
-  label: string;
-  mean: number;
-  count: number;
-}
-
 export const zetamacFactsAnalyzer: GameStatsAnalyzer = {
   id: "zetamac-facts",
-  title: "Facts",
-  description: "Fastest and slowest problems and operations, by time to a correct answer.",
+  title: "Skills",
+  description:
+    "Strongest and weakest skills by speed and errors. Drills stay out of the sprint averages.",
   analyze({ sessions, moves }): GameStatsReport | null {
-    const facts = new Map<string, { fact: Fact; durations: number[] }>();
-    const operations = new Map<ZetamacOp, number[]>();
-    for (const move of moves) {
-      if (move.gameId !== "zetamac" || move.correct !== true) continue;
-      if (!Number.isFinite(move.durationMs) || move.durationMs < 0) continue;
-      const fact = readFact(move.payload);
-      if (!fact) continue;
-      const key = `${fact.op}|${fact.a}|${fact.b}`;
-      const bucket = facts.get(key) ?? { fact, durations: [] };
-      bucket.durations.push(move.durationMs);
-      facts.set(key, bucket);
-      const opDurations = operations.get(fact.op) ?? [];
-      opDurations.push(move.durationMs);
-      operations.set(fact.op, opDurations);
+    const { ranked, hidden } = sprintSkillRollup(moves);
+    const trends = trendRows(moves);
+    if (ranked.length === 0 && trends.length === 0 && hidden === 0) return null;
+    const note = composeNote(sessions, moves, hidden);
+    if (ranked.length === 0) {
+      return trends.length > 0 ? { rows: trends, note } : { note };
     }
-    if (facts.size === 0) return null;
-
-    const rankedFacts = rankByMean([...facts.values()].map(toBucket));
-    const rankedOps = rankByMean(
-      [...operations.entries()].map(([op, durations]) => ({
-        label: OP_LABEL[op],
-        mean: mean(durations) ?? 0,
-        count: durations.length,
-      })),
-    );
     return {
-      metrics: [
-        ...extremeMetrics("fact", "facts", rankedFacts),
-        ...extremeMetrics("operation", "operations", rankedOps),
-      ],
-      rows: rankedOps.map((group) => ({
-        label: group.label,
-        value: formatDuration(group.mean),
-        detail: countPhrase(group.count, "correct", "correct"),
-      })),
-      note: composeNote(sessions, moves),
+      metrics: [...speedMetrics(ranked), ...errorMetrics(ranked)],
+      rows: [...ranked.map(skillRow), ...trends],
+      note,
     };
   },
 };
 
-function toBucket(entry: { fact: Fact; durations: number[] }): Bucket {
+function skillRow(skill: SkillRollup): NonNullable<GameStatsReport["rows"]>[number] {
   return {
-    label: factLabel(entry.fact),
-    mean: mean(entry.durations) ?? 0,
-    count: entry.durations.length,
+    label: skill.label,
+    value: skill.meanMs == null ? "—" : formatDuration(skill.meanMs),
+    detail: `${formatPercent(skill.errorRate)} errors · ${countPhrase(skill.attempts, "try", "tries")}`,
   };
 }
 
-function extremeMetrics(
-  singular: string,
-  plural: string,
-  ranked: readonly Bucket[],
-): NonNullable<GameStatsReport["metrics"]> {
-  const fastest = ranked[0];
-  const slowest = ranked[ranked.length - 1];
+function speedMetrics(ranked: readonly SkillRollup[]): NonNullable<GameStatsReport["metrics"]> {
+  const timed = ranked
+    .filter((skill) => skill.meanMs != null)
+    .sort(
+      (a, b) =>
+        (a.meanMs ?? 0) - (b.meanMs ?? 0) ||
+        b.attempts - a.attempts ||
+        a.label.localeCompare(b.label),
+    );
+  const fastest = timed[0];
+  const slowest = timed[timed.length - 1];
   if (!fastest || !slowest) return [];
-  if (ranked.length === 1) {
-    const title = singular.charAt(0).toUpperCase() + singular.slice(1);
-    return [{ label: title, value: fastest.label, hint: hint(fastest) }];
+  if (timed.length === 1) {
+    return [{ label: "Skill", value: fastest.label, hint: hint(fastest) }];
   }
-  if (!meansDiffer(ranked)) {
-    const title = plural.charAt(0).toUpperCase() + plural.slice(1);
-    return [{ label: title, value: String(ranked.length), hint: "Same average time" }];
+  if (fastest.meanMs === slowest.meanMs) {
+    return [{ label: "Skills", value: String(timed.length), hint: "Same average time" }];
   }
   return [
-    { label: `Fastest ${singular}`, value: fastest.label, hint: hint(fastest) },
-    { label: `Slowest ${singular}`, value: slowest.label, hint: hint(slowest) },
+    { label: "Fastest skill", value: fastest.label, hint: hint(fastest) },
+    { label: "Slowest skill", value: slowest.label, hint: hint(slowest) },
   ];
 }
 
-function hint(group: Bucket): string {
-  return `${formatDuration(group.mean)} average · ${countPhrase(group.count, "correct", "correct")}`;
+function errorMetrics(ranked: readonly SkillRollup[]): NonNullable<GameStatsReport["metrics"]> {
+  const ordered = [...ranked].sort(
+    (a, b) => a.errorRate - b.errorRate || b.attempts - a.attempts || a.label.localeCompare(b.label),
+  );
+  const fewest = ordered[0];
+  const most = ordered[ordered.length - 1];
+  if (!fewest || !most) return [];
+  if (ordered.length === 1 || fewest.errorRate === most.errorRate) {
+    return [
+      {
+        label: ordered.length === 1 ? "Errors" : "Skills",
+        value: ordered.length === 1 ? formatPercent(fewest.errorRate) : String(ordered.length),
+        hint: ordered.length === 1 ? hint(fewest) : "Same error rate",
+      },
+    ];
+  }
+  return [
+    { label: "Fewest errors", value: fewest.label, hint: hint(fewest) },
+    { label: "Most errors", value: most.label, hint: hint(most) },
+  ];
 }
 
-function composeNote(sessions: readonly Session[], moves: readonly Move[]): string {
+function hint(skill: SkillRollup): string {
+  const time = skill.meanMs == null ? "not enough solves to time" : `${formatDuration(skill.meanMs)} average`;
+  return `${time} · ${formatPercent(skill.errorRate)} errors · ${countPhrase(skill.attempts, "try", "tries")}`;
+}
+
+function trendRows(moves: readonly Move[]): GameStatsRow[] {
+  const rows: GameStatsRow[] = [];
+  for (const skill of SKILL_CATEGORIES) {
+    const drills = skillTrend(moves, skill.id, "drill");
+    if (drills?.earlierMeanMs != null && drills.recentMeanMs != null) {
+      rows.push({
+        label: `Drills · ${skill.label}`,
+        value: `${formatDuration(drills.earlierMeanMs)} → ${formatDuration(drills.recentMeanMs)}`,
+        detail: `${formatPercent(drills.earlierErrorRate)} → ${formatPercent(drills.recentErrorRate)} errors`,
+      });
+    }
+    const sprint = skillTrend(moves, skill.id, "sprint");
+    if (
+      sprint?.earlierMeanMs != null &&
+      sprint.recentMeanMs != null &&
+      Math.abs(sprint.recentMeanMs - sprint.earlierMeanMs) >= 100
+    ) {
+      rows.push({
+        label: `Sprints · ${skill.label}`,
+        value: `${formatDuration(sprint.earlierMeanMs)} → ${formatDuration(sprint.recentMeanMs)}`,
+        detail: "Sprint solves only",
+      });
+    }
+  }
+  return rows;
+}
+
+function composeNote(sessions: readonly Session[], moves: readonly Move[], hidden: number): string {
+  const hiddenText =
+    hidden === 0
+      ? ""
+      : ` ${countPhrase(hidden, "skill")} showed up fewer than ${MIN_SKILL_SAMPLES} times and ${hidden === 1 ? "is" : "are"} not ranked.`;
+  const lead = `Sprint problems only, so drills do not change these averages. One problem can count as more than one skill. A skill needs ${MIN_SKILL_SAMPLES} tries before it ranks.${hiddenText}`;
   const settings = settingsNote(sessions, moves);
-  const lead = "Times are correct answers only. Rejected entries are left out.";
   return settings ? `${lead} ${settings}.` : lead;
-}
-
-function readFact(payload: unknown): Fact | null {
-  if (!isZetamacPayload(payload)) return null;
-  if (payload.answer !== payload.expected) return null;
-  const ordered =
-    payload.op === "add" || payload.op === "mul"
-      ? orderPair(payload.a, payload.b)
-      : { a: payload.a, b: payload.b };
-  return { op: payload.op, a: ordered.a, b: ordered.b };
-}
-
-function isZetamacPayload(value: unknown): value is ZetamacMovePayload {
-  if (!isRecord(value)) return false;
-  if (!isOp(value.op)) return false;
-  return [value.a, value.b, value.answer, value.expected].every(isNumber);
-}
-
-function isOp(value: unknown): value is ZetamacOp {
-  return value === "add" || value === "sub" || value === "mul" || value === "div";
-}
-
-function orderPair(a: number, b: number): { a: number; b: number } {
-  return a > b ? { a: b, b: a } : { a, b };
-}
-
-function factLabel(fact: Fact): string {
-  return `${formatOperand(fact.a)} ${OP_SYMBOL[fact.op]} ${formatOperand(fact.b)}`;
-}
-
-function formatOperand(value: number): string {
-  if (Number.isInteger(value)) return String(value);
-  return String(Math.round(value * 1000) / 1000);
 }
 
 function settingsNote(sessions: readonly Session[], moves: readonly Move[]): string | null {
   const notes = new Set<string>();
   for (const session of sessions) {
-    if (session.gameId !== "zetamac") continue;
+    if (session.gameId !== "zetamac" || playModeOf(session.meta) === "drill") continue;
     const note = describeSettings(readSettings(session.meta));
     if (note) notes.add(note);
   }
   for (const move of moves) {
-    if (move.gameId !== "zetamac" || !isRecord(move.payload)) continue;
+    if (move.gameId !== "zetamac" || playModeOf(move.payload) === "drill" || !isRecord(move.payload)) {
+      continue;
+    }
     const note = describeSettings(readSettings(move.payload.settings));
     if (note) notes.add(note);
   }
@@ -249,6 +237,10 @@ function sameBound(left: RangeBound, right: RangeBound): boolean {
 function trimNumber(value: number): string {
   if (Number.isInteger(value)) return String(value);
   return String(Math.round(value * 10) / 10);
+}
+
+function isOp(value: unknown): value is ZetamacOp {
+  return value === "add" || value === "sub" || value === "mul" || value === "div";
 }
 
 function isNumber(value: unknown): value is number {

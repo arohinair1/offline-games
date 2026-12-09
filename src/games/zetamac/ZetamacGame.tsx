@@ -7,8 +7,20 @@ import type {
   PointerEvent,
   SetStateAction,
 } from "react";
-import { nowEpochMs, useGameSession } from "../../stats";
+import { listMoves, nowEpochMs, useGameSession } from "../../stats";
 import type { GamePlayProps } from "../types";
+import {
+  DRILL_PROBLEM_GOAL,
+  DRILL_SECOND_GOAL,
+  describeDrillComparison,
+  generateDrillProblem,
+  historiesForCategory,
+  noteAttempt,
+  parseDrillQuery,
+  previousDrill,
+  type DrillScore,
+  type FactHistory,
+} from "./drill";
 import {
   DURATION_PRESETS,
   type DraftResult,
@@ -32,6 +44,8 @@ import {
   speakProblem,
 } from "./logic";
 import { zetamacGameId, type ZetamacMovePayload, type ZetamacOp, type ZetamacSettings } from "./payload";
+import { weakestSkillId } from "./skills";
+import { categoriesInGroup, factKey, skillById, SKILL_GROUPS } from "./taxonomy";
 import styles from "./ZetamacGame.module.css";
 
 interface SprintApi {
@@ -44,6 +58,12 @@ interface SprintApi {
     payload: ZetamacMovePayload;
   }) => Promise<unknown>;
 }
+
+type RunMode =
+  | { kind: "sprint" }
+  | { kind: "drill"; categoryId: string; goal: "problems" | "seconds"; count: number };
+
+const DEFAULT_SKILL = "add-two-digit-carry";
 
 const OP_LABEL: Record<ZetamacOp, string> = {
   add: "Addition",
@@ -64,6 +84,20 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [live, setLive] = useState("");
   const [droppedMistakes, setDroppedMistakes] = useState(0);
+  const drillRequest = useState(() =>
+    typeof window === "undefined"
+      ? { open: false, categoryId: null, weakest: false }
+      : parseDrillQuery(window.location.search),
+  )[0];
+  const [activity, setActivity] = useState<"sprint" | "drill">(drillRequest.open ? "drill" : "sprint");
+  const [drillCategory, setDrillCategory] = useState(drillRequest.categoryId ?? DEFAULT_SKILL);
+  const [drillGoal, setDrillGoal] = useState<"problems" | "seconds">("problems");
+  const [starting, setStarting] = useState(false);
+  const [weakestChecked, setWeakestChecked] = useState(!drillRequest.weakest);
+  const [weakestLabel, setWeakestLabel] = useState<string | null>(null);
+  const [runMode, setRunMode] = useState<RunMode>({ kind: "sprint" });
+  const [sessionMeta, setSessionMeta] = useState<unknown>(null);
+  const [priorDrill, setPriorDrill] = useState<DrillScore | null>(null);
 
   const apiRef = useRef<SprintApi | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -80,6 +114,11 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
   const writeChain = useRef(Promise.resolve());
   const aliveRef = useRef(true);
   const flashTimer = useRef<number | null>(null);
+  const runModeRef = useRef<RunMode>({ kind: "sprint" });
+  const historyRef = useRef<Map<string, FactHistory>>(new Map());
+  const lastKeyRef = useRef<string | null>(null);
+  const startingRef = useRef(false);
+  const categoryTouched = useRef(drillRequest.categoryId != null);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -130,7 +169,8 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
       }
     }
     if (!aliveRef.current) return;
-    setLive(`Time. ${scoreRef.current} solved.`);
+    const run = runModeRef.current;
+    setLive(`${run.kind === "drill" ? "Drill done." : "Time."} ${scoreRef.current} solved.`);
     setPhase("done");
   }, []);
 
@@ -143,8 +183,35 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
   }, []);
 
   useEffect(() => {
+    if (!drillRequest.weakest) return;
+    let cancelled = false;
+    void listMoves({ gameId: zetamacGameId })
+      .then((moves) => {
+        if (cancelled) return;
+        const id = weakestSkillId(moves);
+        const skill = id ? skillById(id) : undefined;
+        if (skill && !categoryTouched.current) {
+          setDrillCategory(skill.id);
+          setWeakestLabel(skill.label);
+        } else if (skill) {
+          setWeakestLabel(skill.label);
+        }
+        setWeakestChecked(true);
+      })
+      .catch(() => {
+        if (!cancelled) setWeakestChecked(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [drillRequest.weakest]);
+
+  useEffect(() => {
     if (phase !== "play") return;
-    const total = activeRef.current.seconds * 1000;
+    const mode = runModeRef.current;
+    const timed = mode.kind === "sprint" || mode.goal === "seconds";
+    if (!timed) return;
+    const total = mode.kind === "drill" ? mode.count * 1000 : activeRef.current.seconds * 1000;
     const started = startedAtRef.current;
     let cancelled = false;
     const id = window.setInterval(() => {
@@ -186,6 +253,14 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
     }, 220);
   }, []);
 
+  const taggedPayload = useCallback((problem: ZetamacProblem, answer: number, settings: ZetamacSettings) => {
+    const run = runModeRef.current;
+    if (run.kind === "drill") {
+      return movePayload(problem, answer, settings, { mode: "drill", category: run.categoryId });
+    }
+    return movePayload(problem, answer, settings, { mode: "sprint" });
+  }, []);
+
   const commitCorrect = useCallback(
     (current: ZetamacProblem) => {
       if (endedRef.current || solvingRef.current) return;
@@ -194,27 +269,41 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
       const mistakes = mistakesRef.current;
       mistakesRef.current = 0;
       const settings = activeRef.current;
-      const next = generateProblem(settings);
-      problemRef.current = next;
-      shownAtRef.current = performance.now();
+      const run = runModeRef.current;
+      if (run.kind === "drill") {
+        const key = factKey(current);
+        historyRef.current.set(key, noteAttempt(historyRef.current.get(key), true, durationMs));
+        lastKeyRef.current = key;
+      }
       scoreRef.current += 1;
+      const reachedGoal =
+        run.kind === "drill" && run.goal === "problems" && scoreRef.current >= run.count;
+      if (!reachedGoal) {
+        const next =
+          run.kind === "drill"
+            ? generateDrillProblem(run.categoryId, historyRef.current, Math.random, lastKeyRef.current)
+            : generateProblem(settings);
+        problemRef.current = next;
+        shownAtRef.current = performance.now();
+        setProblem(next);
+      }
       if (inputRef.current) inputRef.current.value = "";
-      setProblem(next);
       setSolved((rows) => [...rows, { problem: current, durationMs, mistakes }]);
       setLive(`Correct. ${speakProblem(current)} is ${current.expected}. Score ${scoreRef.current}.`);
       enqueue(() =>
         persistMove({
           durationMs,
           correct: true,
-          payload: movePayload(current, current.expected, settings),
+          payload: taggedPayload(current, current.expected, settings),
         }).catch((caught: unknown) => {
           if (!aliveRef.current) return;
           setSaveError(caught instanceof Error ? caught.message : "Couldn't save that answer.");
         }),
       );
       solvingRef.current = false;
+      if (reachedGoal) void finish();
     },
-    [enqueue, persistMove],
+    [enqueue, finish, persistMove, taggedPayload],
   );
 
   const commitIncorrect = useCallback(
@@ -222,6 +311,11 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
       if (endedRef.current || !Number.isInteger(answer)) return;
       const durationMs = Math.max(0, performance.now() - shownAtRef.current);
       mistakesRef.current += 1;
+      const run = runModeRef.current;
+      if (run.kind === "drill") {
+        const key = factKey(current);
+        historyRef.current.set(key, noteAttempt(historyRef.current.get(key), false, durationMs));
+      }
       if (inputRef.current) inputRef.current.value = "";
       flashWrong();
       setLive("Not a match. Keep going.");
@@ -230,14 +324,14 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
         persistMove({
           durationMs,
           correct: false,
-          payload: movePayload(current, answer, settings),
+          payload: taggedPayload(current, answer, settings),
         }).catch((caught: unknown) => {
           if (!aliveRef.current) return;
           setSaveError(caught instanceof Error ? caught.message : "Couldn't save that answer.");
         }),
       );
     },
-    [enqueue, flashWrong, persistMove],
+    [enqueue, flashWrong, persistMove, taggedPayload],
   );
 
   function onAnswer(event: FormEvent<HTMLInputElement>) {
@@ -282,11 +376,7 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
     event.preventDefault();
   }
 
-  function start(settings: ZetamacSettings) {
-    saveSettings(settings);
-    setStored(settings);
-    setActive(settings);
-    activeRef.current = settings;
+  function beginPlay(first: ZetamacProblem, limitMs: number, meta: unknown) {
     const now = performance.now();
     startedAtRef.current = now;
     shownAtRef.current = now;
@@ -295,11 +385,11 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
     mistakesRef.current = 0;
     scoreRef.current = 0;
     writeChain.current = Promise.resolve();
-    const first = generateProblem(settings);
     problemRef.current = first;
+    setSessionMeta(meta);
     setProblem(first);
     setSolved([]);
-    setRemainingMs(settings.seconds * 1000);
+    setRemainingMs(limitMs);
     setSaveError(null);
     setWrongFlash(false);
     setDroppedMistakes(0);
@@ -315,6 +405,48 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
     setPhase("play");
   }
 
+  function start(settings: ZetamacSettings) {
+    saveSettings(settings);
+    setStored(settings);
+    setActive(settings);
+    activeRef.current = settings;
+    const run: RunMode = { kind: "sprint" };
+    runModeRef.current = run;
+    setRunMode(run);
+    setPriorDrill(null);
+    beginPlay(generateProblem(settings), settings.seconds * 1000, sprintMeta(settings));
+  }
+
+  async function startDrill() {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    const categoryId = drillCategory;
+    const goal = drillGoal;
+    const count = goal === "problems" ? DRILL_PROBLEM_GOAL : DRILL_SECOND_GOAL;
+    let logged: Awaited<ReturnType<typeof listMoves>>;
+    try {
+      logged = await listMoves({ gameId: zetamacGameId });
+    } catch {
+      logged = [];
+    }
+    if (!aliveRef.current) return;
+    historyRef.current = historiesForCategory(logged, categoryId);
+    lastKeyRef.current = null;
+    const prior = previousDrill(logged, categoryId);
+    setPriorDrill(prior);
+    const run: RunMode = { kind: "drill", categoryId, goal, count };
+    runModeRef.current = run;
+    setRunMode(run);
+    beginPlay(
+      generateDrillProblem(categoryId, historyRef.current, Math.random, null),
+      goal === "seconds" ? count * 1000 : 0,
+      { mode: "drill", category: categoryId, goal, count },
+    );
+    startingRef.current = false;
+    if (aliveRef.current) setStarting(false);
+  }
+
   const score = solved.length;
   const slow = phase === "done" ? slowestSolved(solved) : [];
   const mistypeTotal =
@@ -323,19 +455,70 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
 
   return (
     <div className={styles.wrap}>
-      {phase !== "setup" ? (
-        <SessionBridge key={runId} settings={active} apiRef={apiRef} />
+      {phase !== "setup" && sessionMeta != null ? (
+        <SessionBridge key={runId} meta={sessionMeta} apiRef={apiRef} />
       ) : null}
       <div className={styles.column} onPointerDown={holdFocus}>
         {phase === "setup" ? (
-          <Setup initial={stored} onStart={start} />
+          <>
+            <div className={styles.presets} role="group" aria-label="Mode">
+              <button
+                type="button"
+                className={activity === "sprint" ? styles.presetOn : styles.preset}
+                aria-pressed={activity === "sprint"}
+                onClick={() => setActivity("sprint")}
+              >
+                Sprint
+              </button>
+              <button
+                type="button"
+                className={activity === "drill" ? styles.presetOn : styles.preset}
+                aria-pressed={activity === "drill"}
+                onClick={() => setActivity("drill")}
+              >
+                Drill
+              </button>
+            </div>
+            {activity === "sprint" ? (
+              <Setup initial={stored} onStart={start} />
+            ) : (
+              <DrillSetup
+                categoryId={drillCategory}
+                goal={drillGoal}
+                starting={starting}
+                waiting={drillRequest.weakest && !weakestChecked}
+                weakestLabel={drillRequest.weakest ? weakestLabel : null}
+                missedWeakest={drillRequest.weakest && weakestChecked && weakestLabel == null}
+                onCategory={(id) => {
+                  categoryTouched.current = true;
+                  setDrillCategory(id);
+                }}
+                onGoal={setDrillGoal}
+                onStart={() => void startDrill()}
+              />
+            )}
+          </>
         ) : null}
         {playing ? (
           <div className={styles.play}>
+            {runMode.kind === "drill" ? (
+              <p className={styles.drillSkill} data-testid="zetamac-drill-skill">
+                {skillById(runMode.categoryId)?.label ?? "Drill"}
+              </p>
+            ) : null}
             <div className={styles.hud}>
               <p className={styles.clock} data-testid="zetamac-time">
-                <span className={styles.srOnly}>Time left </span>
-                {formatClock(remainingMs)}
+                {runMode.kind === "drill" && runMode.goal === "problems" ? (
+                  <>
+                    <span className={styles.srOnly}>Progress </span>
+                    {score} / {runMode.count}
+                  </>
+                ) : (
+                  <>
+                    <span className={styles.srOnly}>Time left </span>
+                    {formatClock(remainingMs)}
+                  </>
+                )}
               </p>
               <p className={styles.solved}>
                 <span className={styles.solvedNum} data-testid="zetamac-score">
@@ -362,7 +545,7 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
             </p>
           </div>
         ) : null}
-        {phase === "done" ? (
+        {phase === "done" && runMode.kind === "sprint" ? (
           <Done
             score={score}
             seconds={active.seconds}
@@ -374,6 +557,26 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
             onReplay={() => start(active)}
             onSettings={() => {
               phaseRef.current = "setup";
+              setActivity("sprint");
+              setPhase("setup");
+            }}
+            onExit={onExit}
+          />
+        ) : null}
+        {phase === "done" && runMode.kind === "drill" ? (
+          <DrillDone
+            score={score}
+            run={runMode}
+            solved={solved}
+            mistypes={mistypeTotal}
+            prior={priorDrill}
+            slow={slow}
+            saveError={saveError}
+            replayRef={replayRef}
+            onReplay={() => void startDrill()}
+            onPick={() => {
+              phaseRef.current = "setup";
+              setActivity("drill");
               setPhase("setup");
             }}
             onExit={onExit}
@@ -427,15 +630,24 @@ export default function ZetamacGame({ onExit }: GamePlayProps) {
   );
 }
 
+function sprintMeta(settings: ZetamacSettings) {
+  return {
+    seconds: settings.seconds,
+    operations: [...settings.operations],
+    ranges: settings.ranges,
+    mode: "sprint" as const,
+  };
+}
+
 function SessionBridge({
-  settings,
+  meta,
   apiRef,
 }: {
-  settings: ZetamacSettings;
+  meta: unknown;
   apiRef: { current: SprintApi | null };
 }) {
-  // Mounted only when a sprint starts, so the session meta is this run's settings.
-  const { begin, endSession, recordMove } = useGameSession(zetamacGameId, settings, {
+  // Mounted only when a run starts, so the session meta is this sprint or drill.
+  const { begin, endSession, recordMove } = useGameSession(zetamacGameId, meta, {
     autostart: false,
   });
   useEffect(() => {
@@ -445,6 +657,198 @@ function SessionBridge({
     void begin().catch(() => {});
   }, [begin]);
   return null;
+}
+
+function DrillSetup({
+  categoryId,
+  goal,
+  starting,
+  waiting,
+  weakestLabel,
+  missedWeakest,
+  onCategory,
+  onGoal,
+  onStart,
+}: {
+  categoryId: string;
+  goal: "problems" | "seconds";
+  starting: boolean;
+  waiting: boolean;
+  weakestLabel: string | null;
+  missedWeakest: boolean;
+  onCategory: (id: string) => void;
+  onGoal: (goal: "problems" | "seconds") => void;
+  onStart: () => void;
+}) {
+  const skill = skillById(categoryId);
+  return (
+    <section className={styles.setup} aria-labelledby="zetamac-drill-title">
+      <h2 id="zetamac-drill-title" className={styles.setupTitle}>
+        Drill
+      </h2>
+      <p className={styles.lede}>
+        Same as a sprint: the next problem starts when the answer is right. Facts you miss, or take
+        longer on, come up more often.
+      </p>
+      {waiting ? (
+        <p className={styles.rangeNote} role="status">
+          Checking your sprint log…
+        </p>
+      ) : missedWeakest ? (
+        <p className={styles.rangeNote} role="status">
+          Not enough sprint tries to pick a weakest skill yet.
+        </p>
+      ) : weakestLabel && weakestLabel === skill?.label ? (
+        <p className={styles.rangeNote} role="status">
+          Your weakest sprint skill right now is {weakestLabel}.
+        </p>
+      ) : null}
+      <label className={styles.skillLabel}>
+        Skill
+        <select
+          className={styles.skillSelect}
+          value={categoryId}
+          aria-describedby="zetamac-skill-blurb"
+          onChange={(event) => onCategory(event.target.value)}
+        >
+          {SKILL_GROUPS.map((group) => (
+            <optgroup key={group.id} label={group.label}>
+              {categoriesInGroup(group.id).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <p id="zetamac-skill-blurb" className={styles.rangeNote}>
+        {skill?.blurb}
+      </p>
+      <div className={styles.presets} role="group" aria-label="Drill goal">
+        <button
+          type="button"
+          className={goal === "problems" ? styles.presetOn : styles.preset}
+          aria-pressed={goal === "problems"}
+          onClick={() => onGoal("problems")}
+        >
+          {DRILL_PROBLEM_GOAL} problems
+        </button>
+        <button
+          type="button"
+          className={goal === "seconds" ? styles.presetOn : styles.preset}
+          aria-pressed={goal === "seconds"}
+          onClick={() => onGoal("seconds")}
+        >
+          {DRILL_SECOND_GOAL} seconds
+        </button>
+      </div>
+      <button
+        type="button"
+        className={styles.primary}
+        data-testid="zetamac-start-drill"
+        disabled={starting || waiting}
+        onClick={onStart}
+      >
+        {starting ? "Starting…" : "Start drill"}
+      </button>
+    </section>
+  );
+}
+
+function DrillDone({
+  score,
+  run,
+  solved,
+  mistypes,
+  prior,
+  slow,
+  saveError,
+  replayRef,
+  onReplay,
+  onPick,
+  onExit,
+}: {
+  score: number;
+  run: Extract<RunMode, { kind: "drill" }>;
+  solved: SolvedRow[];
+  mistypes: number;
+  prior: DrillScore | null;
+  slow: SolvedRow[];
+  saveError: string | null;
+  replayRef: { current: HTMLButtonElement | null };
+  onReplay: () => void;
+  onPick: () => void;
+  onExit: () => void;
+}) {
+  const meanMs =
+    solved.length === 0 ? null : solved.reduce((sum, row) => sum + row.durationMs, 0) / solved.length;
+  const comparison = describeDrillComparison(
+    { meanMs, errors: mistypes },
+    prior ? { meanMs: prior.meanMs, errors: prior.errors } : null,
+  );
+  const tone =
+    comparison.tone === "faster" ? styles.faster : comparison.tone === "slower" ? styles.slower : styles.same;
+  const label = skillById(run.categoryId)?.label ?? "This skill";
+  return (
+    <section className={styles.done} aria-labelledby="zetamac-drill-done">
+      <p className={styles.drillSkill}>{label}</p>
+      <h2 id="zetamac-drill-done" className={styles.scoreHero}>
+        {score}
+        <span className={styles.srOnly}>{score === 1 ? " problem solved" : " problems solved"}</span>
+      </h2>
+      <p className={styles.scoreLine}>
+        {run.goal === "problems" ? `of ${run.count} problems` : `in ${run.count} seconds`}
+      </p>
+      <p className={styles.scoreLine}>
+        {meanMs == null ? "No problems solved" : `${formatDuration(meanMs)} average`}
+      </p>
+      {mistypes > 0 ? (
+        <p className={styles.mistypeTotal}>
+          {mistypes} {mistypes === 1 ? "mistype" : "mistypes"}
+        </p>
+      ) : null}
+      <p className={tone} data-testid="zetamac-drill-compare">
+        {comparison.speed}
+      </p>
+      {comparison.errors ? <p className={styles.saved}>{comparison.errors}</p> : null}
+      {prior ? (
+        <p className={styles.saved}>
+          Last drill: {prior.solved} solved · {formatDuration(prior.meanMs)} average
+          {prior.errors > 0
+            ? ` · ${prior.errors} ${prior.errors === 1 ? "mistype" : "mistypes"}`
+            : ""}
+        </p>
+      ) : null}
+      <p className={styles.saved}>{saveError ?? "Saved on this device."}</p>
+      {slow.length > 0 ? (
+        <>
+          <h3 className={styles.subhead}>Slowest this drill</h3>
+          <ol className={styles.slowList}>
+            {slow.map((row, index) => (
+              <li key={`${row.problem.op}-${row.problem.a}-${row.problem.b}-${index}`} className={styles.slowItem}>
+                <span className={styles.slowFact}>
+                  {formatProblem(row.problem)} = {row.problem.expected}
+                </span>
+                <span className={styles.slowTime}>{formatDuration(row.durationMs)}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+      <div className={styles.doneActions}>
+        <button ref={replayRef} type="button" className={styles.primary} onClick={onReplay}>
+          Drill again
+        </button>
+        <button type="button" className={styles.secondary} onClick={onPick}>
+          Another skill
+        </button>
+        <button type="button" className={styles.secondary} onClick={onExit}>
+          Home
+        </button>
+      </div>
+    </section>
+  );
 }
 
 function Setup({
