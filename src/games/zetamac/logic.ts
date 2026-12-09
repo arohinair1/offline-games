@@ -161,7 +161,9 @@ export function movePayload(
   problem: ZetamacProblem,
   answer: number,
   settings: ZetamacSettings,
+  tag: { mode?: "sprint" | "drill"; category?: string } = {},
 ) {
+  const mode = tag.mode ?? "sprint";
   return {
     op: problem.op,
     a: problem.a,
@@ -169,6 +171,8 @@ export function movePayload(
     answer,
     expected: problem.expected,
     settings: cloneSettings(settings),
+    mode,
+    ...(mode === "drill" && tag.category ? { category: tag.category } : {}),
   };
 }
 

@@ -259,6 +259,7 @@ describe("Zetamac logging shape", () => {
       answer: 12,
       expected: 12,
       settings: defaultSettings(),
+      mode: "sprint",
     });
     expect(JSON.parse(JSON.stringify(payload))).toEqual(payload);
   });

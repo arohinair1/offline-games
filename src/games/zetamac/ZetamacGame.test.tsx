@@ -140,6 +140,7 @@ describe("Zetamac sprint", () => {
       expected,
     });
     expect(right.payload.answer).toBe(right.payload.expected);
+    expect(right.payload.mode).toBe("sprint");
     expect(right.payload.settings.seconds).toBe(45);
     expect(right.payload.settings.operations).toEqual(["add"]);
     expect(right.payload.settings.ranges.addition).toEqual({
@@ -150,8 +151,48 @@ describe("Zetamac sprint", () => {
 
     const [session] = await listSessions({ gameId: "zetamac" });
     expect(session?.meta).toMatchObject({
+      mode: "sprint",
       seconds: 45,
       operations: ["add"],
+    });
+  });
+
+  it("logs a drill on the chosen skill and keeps it off the sprint tag", async () => {
+    const user = userEvent.setup();
+    render(<ZetamacGame onExit={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "Drill" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Skill" }), "mul-by-12");
+    expect(screen.getByRole("button", { name: "20 problems" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Start drill" }));
+
+    const problem = await screen.findByTestId("zetamac-problem");
+    const shown = [problem.getAttribute("data-a"), problem.getAttribute("data-b")];
+    expect(shown).toContain("12");
+    expect(screen.getByTestId("zetamac-drill-skill")).toHaveTextContent("Multiplying by 12");
+    expect(screen.getByTestId("zetamac-time")).toHaveTextContent("0 / 20");
+
+    const expected = problem.getAttribute("data-expected") ?? "";
+    await user.type(screen.getByRole("textbox", { name: "Answer" }), expected);
+    await waitFor(() => {
+      expect(screen.getByTestId("zetamac-time")).toHaveTextContent("1 / 20");
+    });
+
+    const moves = await listMoves({ gameId: "zetamac", order: "asc" });
+    expect(moves).toHaveLength(1);
+    const logged = moves[0];
+    expect(logged && isGameMove(logged, "zetamac")).toBe(true);
+    if (!logged || !isGameMove(logged, "zetamac")) throw new Error("missing drill move");
+    expect(logged.correct).toBe(true);
+    expect(logged.payload.mode).toBe("drill");
+    expect(logged.payload.category).toBe("mul-by-12");
+    expect([String(logged.payload.a), String(logged.payload.b)]).toContain("12");
+
+    const [session] = await listSessions({ gameId: "zetamac" });
+    expect(session?.meta).toMatchObject({
+      mode: "drill",
+      category: "mul-by-12",
+      goal: "problems",
+      count: 20,
     });
   });
 });
