@@ -54,9 +54,9 @@ export function HomeScreen() {
                     </span>
                     <span className={styles.cardText}>
                       <span className={styles.cardName}>{game.name}</span>
+                      <span className={styles.play}>Play</span>
                       <span className={styles.cardDesc}>{game.description}</span>
                     </span>
-                    <span className={styles.play}>Play</span>
                   </Link>
                 </li>
               );

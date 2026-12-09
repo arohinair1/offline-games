@@ -11,99 +11,65 @@
 
 .hero {
   position: relative;
+  max-width: 36rem;
 }
 
 .kickerRow {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
   margin: 0;
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .mark {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 1rem;
+  height: 1rem;
   flex: none;
 }
 
 .wordmark {
-  margin: 0.15rem 0 0.65rem;
+  margin: 0.35rem 0 0.75rem;
   font-family: var(--font-display);
   font-style: italic;
   font-weight: 400;
-  font-size: clamp(4.6rem, 18vw, 8rem);
-  line-height: 0.82;
-  letter-spacing: -0.035em;
+  font-size: clamp(3rem, 10vw, 4.75rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
   color: var(--ink);
 }
 
 .lede {
   margin: 0;
-  max-width: 28rem;
+  max-width: 34rem;
   color: var(--ink-soft);
   font-size: 1.125rem;
-  text-wrap: balance;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  border-top: 1px solid var(--line);
 }
 
 .card {
-  --card-accent: var(--accent);
-  --card-tint: color-mix(in srgb, var(--accent) 12%, var(--bg-2));
-  position: relative;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.9rem;
   align-items: center;
-  min-height: 6.1rem;
-  padding: 0.95rem 1rem 0.95rem 0.95rem;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg-2);
-  box-shadow: var(--shadow);
+  min-height: 5.5rem;
+  padding: 0.95rem 0.15rem;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
   color: inherit;
   text-decoration: none;
-}
-
-.card[data-game="parity"] {
-  --card-accent: var(--accent);
-  --card-tint: color-mix(in srgb, var(--accent) 14%, var(--bg-2));
-}
-
-.card[data-game="zetamac"] {
-  --card-accent: var(--accent-2);
-  --card-tint: color-mix(in srgb, var(--accent-2) 14%, var(--bg-2));
-}
-
-.card[data-game="set"] {
-  --card-accent: var(--good);
-  --card-tint: color-mix(in srgb, var(--good) 14%, var(--bg-2));
-}
-
-.card::after {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  width: 8.5rem;
-  height: 8.5rem;
-  right: -2.8rem;
-  top: -3.2rem;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--card-accent) 16%, transparent);
-  pointer-events: none;
 }
 
 .card:focus-visible {
@@ -112,66 +78,65 @@
 }
 
 .iconPlate {
-  position: relative;
-  z-index: 1;
   display: grid;
   place-items: center;
-  width: 3.35rem;
-  height: 3.35rem;
-  flex: none;
-  border-radius: var(--radius-md);
-  background: var(--card-tint);
-  color: var(--card-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 22%, transparent);
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  background: var(--bg-sunken);
+  color: var(--accent);
 }
 
 .icon {
-  width: 2.15rem;
-  height: 2.15rem;
+  width: 1.7rem;
+  height: 1.7rem;
 }
 
 .cardText {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name play"
+    "desc desc";
+  gap: 0.15rem 0.75rem;
+  align-items: baseline;
   min-width: 0;
 }
 
 .cardName {
+  grid-area: name;
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 1.7rem;
-  line-height: 1;
+  font-size: 1.5rem;
+  line-height: 1.2;
 }
 
 .cardDesc {
+  grid-area: desc;
   color: var(--ink-soft);
-  font-size: 0.98rem;
+  font-size: 1rem;
+  line-height: 1.45;
+  text-wrap: pretty;
 }
 
 .play {
-  position: relative;
-  z-index: 1;
-  font-size: 0.75rem;
+  grid-area: play;
+  color: var(--accent);
+  font-size: 0.95rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-radius: var(--radius-pill);
-  padding: 0.5rem 0.8rem;
-  box-shadow: var(--shadow-sm);
+  line-height: 1.2;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 .foot {
   margin-top: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  color: var(--ink-faint);
-  font-size: 0.95rem;
+  gap: 0.35rem;
+  color: var(--ink-soft);
+  font-size: 1rem;
+  line-height: 1.45;
 }
 
 .foot p {
@@ -181,7 +146,7 @@
 .statsLink {
   color: var(--accent);
   font-weight: 600;
-  text-underline-offset: 0.2em;
+  text-underline-offset: 0.18em;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -198,31 +163,19 @@
     animation-delay: 140ms;
   }
 
-  .card,
-  .play {
-    transition:
-      transform var(--duration) var(--ease-out),
-      box-shadow var(--duration) var(--ease-out),
-      border-color var(--duration) var(--ease-out);
+  .card {
+    transition: background-color var(--duration) var(--ease-out);
   }
 
   .card:hover {
-    transform: translateY(-3px);
-    border-color: color-mix(in srgb, var(--card-accent) 42%, var(--line));
-    box-shadow:
-      var(--shadow),
-      0 0 0 1px color-mix(in srgb, var(--card-accent) 18%, transparent);
-  }
-
-  .card:hover .play {
-    transform: translateX(2px);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
   }
 }
 
 @media (min-width: 860px) {
   .home {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+    grid-template-columns: minmax(0, 1.05fr) minmax(300px, 0.95fr);
     grid-template-rows: 1fr auto;
     column-gap: var(--space-7);
     row-gap: var(--space-6);

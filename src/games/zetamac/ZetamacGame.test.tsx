@@ -33,12 +33,12 @@ describe("Zetamac sprint", () => {
     const view = render(<ZetamacGame onExit={() => {}} />);
 
     expect(screen.getByRole("textbox", { name: "Seconds" })).toHaveValue("120");
-    expect(screen.getByRole("button", { name: /Addition/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /2 min/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("checkbox", { name: "Addition" })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Duration" })).toHaveValue("120");
     expect(screen.getByRole("textbox", { name: "Addition left minimum" })).toHaveValue("2");
     expect(screen.getByRole("textbox", { name: "Multiplication left maximum" })).toHaveValue("12");
 
-    await user.click(screen.getByRole("button", { name: "30s" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Duration" }), "30");
     view.unmount();
     render(<ZetamacGame onExit={() => {}} />);
     expect(screen.getByRole("textbox", { name: "Seconds" })).toHaveValue("30");
@@ -48,14 +48,16 @@ describe("Zetamac sprint", () => {
   it("deals inside the ranges from settings", async () => {
     const user = userEvent.setup();
     render(<ZetamacGame onExit={() => {}} />);
-    await user.click(screen.getByRole("button", { name: /Subtraction/ }));
-    await user.click(screen.getByRole("button", { name: /Multiplication/ }));
-    await user.click(screen.getByRole("button", { name: /Division/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Subtraction" }));
+    await user.click(screen.getByRole("checkbox", { name: "Multiplication" }));
+    await user.click(screen.getByRole("checkbox", { name: "Division" }));
     await setBound(user, "Addition left minimum", "10");
     await setBound(user, "Addition left maximum", "20");
     await setBound(user, "Addition right minimum", "10");
     await setBound(user, "Addition right maximum", "20");
     await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.getByTestId("zetamac-time")).toHaveTextContent(/Seconds left: \d+/);
+    expect(screen.getByText(/^Score:/)).toBeInTheDocument();
 
     for (let solved = 0; solved < 4; solved += 1) {
       const problem = screen.getByTestId("zetamac-problem");
@@ -79,9 +81,9 @@ describe("Zetamac sprint", () => {
     const user = userEvent.setup();
     render(<ZetamacGame onExit={() => {}} />);
     await setBound(user, "Seconds", "45");
-    await user.click(screen.getByRole("button", { name: /Subtraction/ }));
-    await user.click(screen.getByRole("button", { name: /Multiplication/ }));
-    await user.click(screen.getByRole("button", { name: /Division/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Subtraction" }));
+    await user.click(screen.getByRole("checkbox", { name: "Multiplication" }));
+    await user.click(screen.getByRole("checkbox", { name: "Division" }));
     await setBound(user, "Addition left minimum", "10");
     await setBound(user, "Addition left maximum", "20");
     await setBound(user, "Addition right minimum", "10");
@@ -160,9 +162,9 @@ describe("Zetamac sprint", () => {
   it("logs a drill on the chosen skill and keeps it off the sprint tag", async () => {
     const user = userEvent.setup();
     render(<ZetamacGame onExit={() => {}} />);
-    await user.click(screen.getByRole("button", { name: "Drill" }));
+    await user.click(screen.getByRole("radio", { name: "Drill" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Skill" }), "mul-by-12");
-    expect(screen.getByRole("button", { name: "20 problems" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "20 problems" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Start drill" }));
 
     const problem = await screen.findByTestId("zetamac-problem");

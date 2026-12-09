@@ -70,32 +70,31 @@
 .drill {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
   min-height: 2.75rem;
-  padding: 0.45rem 0.95rem;
-  border-radius: var(--radius-pill);
+  padding: 0.4rem 0.1rem;
   font-weight: 600;
-  text-decoration: none;
-  text-align: center;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 
 .weak {
-  flex-direction: column;
-  gap: 0.05rem;
-  background: var(--accent);
-  color: var(--accent-ink);
+  color: var(--accent);
 }
 
 .weak span {
-  font-size: 0.85rem;
-  font-weight: 600;
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 400;
+  text-decoration: none;
 }
 
 .drill {
   align-self: flex-start;
-  border: 1px solid var(--line);
-  color: var(--ink);
+  color: var(--accent);
 }
 
 .weak:focus-visible,
