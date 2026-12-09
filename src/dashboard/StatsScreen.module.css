@@ -2,8 +2,8 @@
   min-height: 100dvh;
   max-width: 960px;
   margin: 0 auto;
-  padding: calc(0.9rem + env(safe-area-inset-top)) 1.25rem
-    calc(2rem + env(safe-area-inset-bottom));
+  padding: calc(0.9rem + env(safe-area-inset-top)) var(--space-5)
+    calc(var(--space-6) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
@@ -22,8 +22,10 @@
   align-items: center;
   min-height: 2.75rem;
   padding: 0.4rem 0.85rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
+  background: var(--bg-2);
+  box-shadow: var(--shadow-sm);
   color: var(--ink);
   font-weight: 600;
   text-decoration: none;
@@ -31,7 +33,7 @@
 
 .kicker {
   margin: 0;
-  color: var(--amber);
+  color: var(--accent);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.18em;
@@ -76,7 +78,7 @@
 .game {
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 42%), var(--bg-2);
+  background: var(--bg-2);
   box-shadow: var(--shadow);
   padding: 1rem 1rem 1.1rem;
 }
@@ -115,6 +117,9 @@
 
 .tile {
   min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
 }
 
 .tile dt,
@@ -191,7 +196,7 @@
 
 .gameHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
 }
@@ -201,17 +206,19 @@
 }
 
 .play {
-  color: var(--amber);
+  color: var(--accent-ink);
+  background: var(--accent);
   font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   text-decoration: none;
   min-height: 2.75rem;
   display: inline-flex;
   align-items: center;
-}
-
-.play:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
+  padding: 0.35rem 0.8rem;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-sm);
 }
 
 .gameSummary,
@@ -327,14 +334,15 @@
 .danger {
   min-height: 2.75rem;
   padding: 0.45rem 0.95rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-weight: 600;
 }
 
 .primary {
   border: 0;
-  background: var(--amber);
-  color: var(--amber-ink);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow-sm);
 }
 
 .quiet {
@@ -370,6 +378,37 @@
 
 .bad {
   color: var(--bad);
+}
+
+.result {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  justify-self: start;
+  width: fit-content;
+  padding: 0.12rem 0.5rem 0.12rem 0.35rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.result.good {
+  background: var(--good-soft);
+}
+
+.result.bad {
+  background: var(--bad-soft);
+}
+
+.result.faint {
+  background: var(--bg-sunken);
+}
+
+.glyph {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
 }
 
 .faint {
@@ -415,7 +454,7 @@
   }
 
   .recent li {
-    grid-template-columns: minmax(8rem, 1.2fr) 7rem 6rem 1fr;
+    grid-template-columns: minmax(8rem, 1.2fr) auto auto minmax(8rem, 1fr);
     grid-template-areas: "game result duration when";
     align-items: center;
   }
@@ -430,5 +469,13 @@
 
   .chartSvg {
     height: 11rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chart,
+  .panel,
+  .game {
+    animation: aloft-rise var(--duration-slow) var(--ease-out) both;
   }
 }

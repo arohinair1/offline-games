@@ -44,7 +44,7 @@ export function BarChart({ label, points }: { label: string; points: readonly Ch
               height={barHeight}
               rx="1"
               fill={
-                point.value === 0 ? "var(--line)" : last ? "var(--amber-2)" : "var(--amber)"
+                point.value === 0 ? "var(--line)" : last ? "var(--accent-2)" : "var(--accent)"
               }
             />
           );
@@ -76,7 +76,7 @@ export function Sparkline({ values, label }: { values: readonly number[]; label:
       <polyline
         points={line}
         fill="none"
-        stroke="var(--amber)"
+        stroke="var(--accent)"
         strokeWidth="2"
         strokeLinejoin="round"
         strokeLinecap="round"
@@ -89,7 +89,7 @@ export function Sparkline({ values, label }: { values: readonly number[]; label:
               cx={xFor(index)}
               cy={yFor(value)}
               r="2.4"
-              fill="var(--amber-2)"
+              fill="var(--accent-2)"
             />
           ))
         : null}

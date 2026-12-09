@@ -9,9 +9,9 @@ const iconsDir = resolve(root, "public/icons");
 /** Mark sits inside the maskable safe zone (center ~60%). */
 const artwork = `
 <svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-  <rect width="512" height="512" fill="#14110e"/>
-  <path d="M256 168 L348 300 H164 Z" fill="none" stroke="#e8a54b" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M188 332 H324" stroke="#f6f0e6" stroke-width="14" stroke-linecap="round"/>
+  <rect width="512" height="512" fill="#4540b8"/>
+  <path d="M256 168 L348 300 H164 Z" fill="none" stroke="#f6f7ff" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M188 332 H324" stroke="#d9dcff" stroke-width="14" stroke-linecap="round"/>
 </svg>`;
 
 async function png(size) {

@@ -112,17 +112,7 @@ export function StatsScreen() {
                 {recent.map((move) => (
                   <li key={move.id}>
                     <span className={styles.recentGame}>{gameTitle(move.gameId)}</span>
-                    <span
-                      className={
-                        move.correct === true
-                          ? styles.good
-                          : move.correct === false
-                            ? styles.bad
-                            : styles.faint
-                      }
-                    >
-                      {resultLabel(move.correct)}
-                    </span>
+                    <ResultText correct={move.correct} />
                     <span className={styles.recentDuration}>{formatDuration(move.durationMs)}</span>
                     <time dateTime={isoStamp(move.at)}>{formatWhen(move.at)}</time>
                   </li>
@@ -304,6 +294,37 @@ function gameTitle(id: string): string {
     .filter((part) => part.length > 0)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function ResultText({ correct }: { correct: boolean | null }) {
+  const tone = correct === true ? "good" : correct === false ? "bad" : "faint";
+  return (
+    <span className={`${styles.result} ${styles[tone]}`}>
+      <ResultIcon tone={tone} />
+      {resultLabel(correct)}
+    </span>
+  );
+}
+
+function ResultIcon({ tone }: { tone: "good" | "bad" | "faint" }) {
+  const d =
+    tone === "good"
+      ? "M3.2 8.2 6.4 11.2 12.8 4.6"
+      : tone === "bad"
+        ? "M4.2 4.2 11.8 11.8M11.8 4.2 4.2 11.8"
+        : "M3 8h10";
+  return (
+    <svg className={styles.glyph} viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d={d}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 function resultLabel(correct: boolean | null): string {
