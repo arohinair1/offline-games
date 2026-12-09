@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { listMoves, listSessions, nowEpochMs, useGameSession } from "../../stats";
+import { FoundLog, type FoundEntry } from "./FoundLog";
+import { SetBoard } from "./SetBoard";
 import {
   buildMovePayload,
-  cardKey,
-  cardKeyCap,
-  cardLabel,
   formatClock,
   formatPace,
   hasSet,
@@ -24,9 +23,9 @@ import {
 } from "./patterns";
 import type { SetCard, SetTimedFrom } from "./payload";
 import { setGameId } from "./payload";
-import { SetCardFace } from "./SetCard";
 import { buildTypeCatalog, describePracticeRound, weakestPattern } from "./typeStats";
 import styles from "./SetGame.module.css";
+import theme from "./SetTheme.module.css";
 
 const FEEDBACK_MS = 320;
 const COLUMNS = 3 as const;
@@ -105,7 +104,7 @@ export default function SetPractice({
   }
   if (resolved.status === "invalid") {
     return (
-      <section className={styles.root} aria-label="Unknown practice type">
+      <section className={`${styles.menu} ${theme.theme}`} aria-label="Unknown practice type">
         <p className={styles.rules}>That isn't a type of set.</p>
         <button type="button" className={styles.primary} onClick={onMenu}>
           Modes
@@ -170,6 +169,7 @@ function PracticeTable({
   const [setsFound, setSetsFound] = useState(0);
   const [misses, setMisses] = useState(0);
   const [hintsTotal, setHintsTotal] = useState(0);
+  const [found, setFound] = useState<FoundEntry[]>([]);
   const [startedAt] = useState(() => performance.now());
   const [clock, setClock] = useState(startedAt);
   const [doneAt, setDoneAt] = useState<number | null>(null);
@@ -180,6 +180,7 @@ function PracticeTable({
   const timedFromRef = useRef<SetTimedFrom>("deal");
   const hintsRef = useRef(0);
   const foundRef = useRef(0);
+  const foundId = useRef(0);
   const durationsRef = useRef<number[]>([]);
   const boardNumber = useRef(0);
   const lock = useRef(false);
@@ -337,6 +338,10 @@ function PracticeTable({
       lastSetAt.current = performance.now();
       durationsRef.current.push(timing.durationMs);
       foundRef.current += 1;
+      const atMs = Math.max(0, performance.now() - startedAt);
+      foundId.current += 1;
+      const entryId = foundId.current;
+      setFound((list) => [...list, { id: entryId, cards: claim, atMs }]);
       const found = foundRef.current;
       setSetsFound(found);
       setStatus({ text: "That's a set.", tone: "good" });
@@ -357,7 +362,7 @@ function PracticeTable({
         dealNext();
       });
     },
-    [applyCards, board, code, dealNext, finishRound, later, recordMove, takeTiming],
+    [applyCards, board, code, dealNext, finishRound, later, recordMove, startedAt, takeTiming],
   );
 
   const choose = useCallback(
@@ -421,7 +426,7 @@ function PracticeTable({
           {title}
         </h2>
         <p className={styles.typeLine}>{label}</p>
-        <p className={styles.score}>
+        <p className={styles.scoreLine}>
           <span className={styles.mean}>{formatClock(elapsed)}</span>
           <span aria-hidden="true"> · </span>
           {formatPace(elapsed, setsFound)}
@@ -454,78 +459,54 @@ function PracticeTable({
   const tone = error ? styles.bad : styles[status.tone];
 
   return (
-    <section className={styles.root} data-mode="practice" data-drill={code} aria-label={`Practice ${label}`}>
-      <p className={styles.kicker}>Practice</p>
+    <section
+      className={`${styles.play} ${theme.theme}`}
+      data-mode="practice"
+      data-drill={code}
+      aria-label={`Practice ${label}`}
+    >
+      <header className={styles.topbar}>
+        <p className={styles.clock}>{formatClock(elapsed)}</p>
+        <p className={styles.score}>
+          {setsFound} of {PRACTICE_GOAL}
+        </p>
+      </header>
       <p className={styles.typeLine}>{label}</p>
       {note ? <p className={styles.notice}>{note}</p> : null}
-      <p className={styles.stats}>
-        <span className={styles.clock}>{formatClock(elapsed)}</span>
-        <span>
-          {setsFound} of {PRACTICE_GOAL}
-        </span>
-      </p>
       <p className={tone} role={error ? "alert" : "status"} aria-live="polite">
         {error ?? status.text}
       </p>
-      <div
-        className={styles.board}
-        data-testid="set-board"
-        data-cols={COLUMNS}
-        data-marks={marks ? "true" : "false"}
-        role="group"
-        aria-label="Cards on the table"
-      >
-        {board.map((card, index) => {
-          const keyCap = cardKeyCap(index, COLUMNS);
-          const picked = selected.includes(index);
-          const hinted = hintIndexes.includes(index);
-          const flashed = flash?.indexes.includes(index) ?? false;
-          const name = cardLabel(card);
-          return (
-            <button
-              key={cardKey(card)}
-              type="button"
-              className={cx(
-                styles.card,
-                picked && styles.selected,
-                hinted && styles.hinted,
-                flashed && (flash?.tone === "good" ? styles.goodCard : styles.badCard),
-              )}
-              data-testid="set-card"
-              data-card={cardKey(card)}
-              data-hint={hinted ? "true" : undefined}
-              aria-pressed={picked}
-              aria-keyshortcuts={keyCap ?? undefined}
-              aria-label={
-                keyCap ? `${name}, key ${keyCap.toUpperCase()}${hinted ? ", hinted" : ""}` : name
-              }
-              onClick={() => choose(index)}
-            >
-              <SetCardFace card={card} marks={marks} />
-              {keyCap ? (
-                <span className={styles.keycap} aria-hidden="true">
-                  {keyCap}
-                </span>
-              ) : null}
+      <div className={styles.columns}>
+        <div className={styles.mainCol}>
+          <div className={styles.felt}>
+            <SetBoard
+              cards={board}
+              columns={COLUMNS}
+              marks={marks}
+              selected={selected}
+              hintIndexes={hintIndexes}
+              flash={flash}
+              onChoose={choose}
+            />
+          </div>
+          <div className={styles.tools}>
+            <button type="button" className={styles.tool} onClick={giveHint} aria-keyshortcuts="H">
+              Hint
+              <span className={styles.key} aria-hidden="true">
+                H
+              </span>
             </button>
-          );
-        })}
+            <button type="button" className={styles.tool} onClick={onMarks} aria-pressed={marks} aria-keyshortcuts="M">
+              Marks
+              <span className={styles.key} aria-hidden="true">
+                M
+              </span>
+            </button>
+          </div>
+          <p className={styles.keys}>Tap three cards. Every set on the table is this type.</p>
+        </div>
+        <FoundLog entries={found} />
       </div>
-      <div className={`${styles.tools} ${styles.toolsDuo}`}>
-        <button type="button" className={styles.tool} onClick={giveHint} aria-keyshortcuts="H">
-          Hint
-          <span className={styles.key} aria-hidden="true">
-            H
-          </span>
-        </button>
-        <button type="button" className={styles.tool} onClick={onMarks} aria-pressed={marks} aria-keyshortcuts="M">
-          Marks
-          <span className={styles.key} aria-hidden="true">
-            M
-          </span>
-        </button>
-      </div>
-      <p className={styles.keys}>Tap three cards. Every set on the table is this type.</p>
     </section>
   );
 }
@@ -534,8 +515,4 @@ function tally(count: number, singular: string, plural: string): string {
   if (count === 0) return `No ${plural}`;
   if (count === 1) return `1 ${singular}`;
   return `${count} ${plural}`;
-}
-
-function cx(...names: Array<string | false | null | undefined>): string {
-  return names.filter((name): name is string => Boolean(name)).join(" ");
 }

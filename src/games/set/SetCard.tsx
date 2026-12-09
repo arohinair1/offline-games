@@ -1,10 +1,22 @@
 import { useId } from "react";
 import type { SetCard as Card } from "./payload";
+import styles from "./SetCard.module.css";
 
 const COLORS = ["var(--set-red)", "var(--set-green)", "var(--set-purple)"] as const;
-const PAPER = "var(--set-paper)";
-/** Vertical S, same box as the diamond and oval. Original curve, not the commercial squiggle. */
-const SQUIGGLE = "M0,-12 C-11,-10.5 -11,-3.2 0,0 C11,3.2 11,10.5 0,12";
+
+/**
+ * Outlines in a 200×400 box, drawn to the Set with Friends card:
+ * a stadium oval, a diamond, and a squiggle. Symbols sit side by side
+ * on a landscape card. Shading is solid, horizontal stripes, or empty.
+ */
+const DIAMOND =
+  "M98.5 10.3 10.7 199.6l88.2 189.7 88.9-190.4L98.5 10.3z";
+const OVAL =
+  "M11.5 95.9C11.5 51.3 48.9 13.9 93.5 13.9h12c44.6 0 82 37.4 82 82v206.1c0 44.6-37.4 82-82 82h-12c-44.6 0-82-37.4-82-82V95.9z";
+const SQUIGGLE =
+  "M67.9 12.7c43.2-6.7 107.4 6.6 121 58.8 13.7 52.1-44.8 161.5-45.1 204.6 4.6 57 83.8 87.9 22.3 105.8-61.5 17.9-126.1-1.9-143.7-41.9-17.6-40.1 49.3-120.1 46.1-188.1-3.1-68-21.9-70.3-49.6-80.2-27.7-9.9 5.7-52.3 48.9-59z";
+
+const SHAPES = [DIAMOND, OVAL, SQUIGGLE] as const;
 
 interface SetCardFaceProps {
   card: Card;
@@ -14,39 +26,24 @@ interface SetCardFaceProps {
 export function SetCardFace({ card, marks }: SetCardFaceProps) {
   const [number, shape, colorIndex, shading] = card;
   const color = COLORS[colorIndex] ?? COLORS[0];
-  const rawId = useId().replace(/:/g, "");
-  const patternId = `set-stripe-${rawId}`;
+  const rawId = `s${useId().replace(/:/g, "")}`;
   const count = number + 1;
-  const centers = count === 1 ? [78] : count === 2 ? [58, 100] : [44, 78, 112];
 
   return (
-    <svg viewBox="0 0 100 146" aria-hidden="true" focusable="false">
-      {shading === 1 ? (
-        <defs>
-          <pattern
-            id={patternId}
-            patternUnits="userSpaceOnUse"
-            width="7"
-            height="7"
-            patternTransform="rotate(40)"
-          >
-            <line x1="0" y1="0" x2="0" y2="7" stroke={color} strokeWidth="3.1" />
-          </pattern>
-        </defs>
-      ) : null}
-      {centers.map((y) => (
-        <g key={y} transform={`translate(50 ${y})`}>
-          <Symbol
-            shape={shape}
-            shading={shading}
-            color={color}
-            patternId={patternId}
-            maskId={`${rawId}-${y}`}
-          />
-        </g>
+    <span className={styles.face}>
+      {Array.from({ length: count }, (_, index) => (
+        <svg
+          key={index}
+          className={styles.symbol}
+          viewBox="0 0 200 400"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <Symbol shape={shape} shading={shading} color={color} patternId={`${rawId}-${index}`} />
+        </svg>
       ))}
       {marks ? <ColorPip colorIndex={colorIndex} color={color} /> : null}
-    </svg>
+    </span>
   );
 }
 
@@ -55,61 +52,55 @@ function Symbol({
   shading,
   color,
   patternId,
-  maskId,
 }: {
   shape: number;
   shading: number;
   color: string;
   patternId: string;
-  maskId: string;
 }) {
-  if (shape === 2) return <Squiggle shading={shading} color={color} patternId={patternId} maskId={maskId} />;
-  const paint =
-    shading === 1
-      ? { fill: `url(#${patternId})`, stroke: color, strokeWidth: 2.3 }
-      : shading === 2
-        ? { fill: "none", stroke: color, strokeWidth: 3.4 }
-        : { fill: color, stroke: "none" as const };
-  const line = { strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
-  if (shape === 1) return <ellipse cx="0" cy="0" rx="12" ry="16.2" {...paint} {...line} />;
-  return <polygon points="0,-16.2 13.2,0 0,16.2 -13.2,0" {...paint} {...line} />;
-}
-
-function Squiggle({
-  shading,
-  color,
-  patternId,
-  maskId,
-}: {
-  shading: number;
-  color: string;
-  patternId: string;
-  maskId: string;
-}) {
-  if (shading === 2) {
-    return <path d={SQUIGGLE} fill="none" stroke={color} strokeWidth={3.1} strokeLinecap="round" />;
-  }
-  if (shading === 0) {
-    return <path d={SQUIGGLE} fill="none" stroke={color} strokeWidth={7.6} strokeLinecap="round" />;
-  }
+  const maskId = `${patternId}-mask`;
+  const d = SHAPES[shape] ?? SHAPES[0];
+  const striped = shading === 1;
   return (
     <>
-      <path d={SQUIGGLE} fill="none" stroke={color} strokeWidth={7.6} strokeLinecap="round" />
-      <path d={SQUIGGLE} fill="none" stroke={PAPER} strokeWidth={4.4} strokeLinecap="round" />
-      <mask id={maskId}>
-        <path d={SQUIGGLE} fill="none" stroke="white" strokeWidth={4.4} strokeLinecap="round" />
-      </mask>
-      <rect x="-16" y="-16" width="32" height="32" fill={`url(#${patternId})`} mask={`url(#${maskId})`} />
+      {striped ? (
+        <defs>
+          <pattern id={patternId} width="2" height="20" patternUnits="userSpaceOnUse">
+            <rect width="2" height="8" fill="#fff" />
+          </pattern>
+          <mask
+            id={maskId}
+            maskUnits="userSpaceOnUse"
+            maskContentUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width="200"
+            height="400"
+          >
+            <rect width="200" height="400" fill={`url(#${patternId})`} />
+          </mask>
+        </defs>
+      ) : null}
+      <path
+        d={d}
+        fill={shading === 2 ? "transparent" : color}
+        mask={striped ? `url(#${maskId})` : undefined}
+      />
+      <path d={d} fill="none" stroke={color} strokeWidth={18} strokeLinejoin="miter" />
     </>
   );
 }
 
 function ColorPip({ colorIndex, color }: { colorIndex: number; color: string }) {
-  if (colorIndex === 1) {
-    return <polygon points="86,9.4 90.8,17.6 81.2,17.6" fill={color} />;
-  }
-  if (colorIndex === 2) {
-    return <rect x="81.6" y="9.6" width="8.6" height="8.6" rx="1.4" fill={color} />;
-  }
-  return <circle cx="86" cy="13.6" r="4.3" fill={color} />;
+  return (
+    <svg className={styles.pip} viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      {colorIndex === 1 ? (
+        <polygon points="6,1.1 11.1,10.6 0.9,10.6" fill={color} />
+      ) : colorIndex === 2 ? (
+        <rect x="1.3" y="1.3" width="9.4" height="9.4" rx="1.5" fill={color} />
+      ) : (
+        <circle cx="6" cy="6" r="4.5" fill={color} />
+      )}
+    </svg>
+  );
 }

@@ -5,6 +5,7 @@ import { differenceHeading } from "./patterns";
 import { SetCardFace } from "./SetCard";
 import { buildTypeCatalog, formatFindTime, type TypeSummary } from "./typeStats";
 import styles from "./SetStats.module.css";
+import theme from "./SetTheme.module.css";
 
 export default function SetStats({ sessions, moves }: GameStatsViewProps) {
   const catalog = buildTypeCatalog({ sessions, moves });
@@ -12,7 +13,7 @@ export default function SetStats({ sessions, moves }: GameStatsViewProps) {
   const weakest = catalog.weakest;
 
   return (
-    <section className={styles.wrap} aria-labelledby="set-type-catalog">
+    <section className={`${styles.wrap} ${theme.theme}`} aria-labelledby="set-type-catalog">
       <h4 id="set-type-catalog" className={styles.catalogTitle}>
         Every type
       </h4>

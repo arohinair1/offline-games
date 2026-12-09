@@ -1,0 +1,29 @@
+.face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5%;
+  padding: 0 7%;
+  pointer-events: none;
+}
+
+.symbol {
+  display: block;
+  height: 72%;
+  width: auto;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.pip {
+  position: absolute;
+  top: 8%;
+  right: 5%;
+  width: 9%;
+  min-width: 8px;
+  height: auto;
+  aspect-ratio: 1;
+}
